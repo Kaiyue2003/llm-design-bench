@@ -1,4 +1,4 @@
-"""Dedicated entry point for the consensus LLM-DM experiment protocol."""
+"""Consensus LLM-DM commands and the separate memory development replay group."""
 
 import json
 from pathlib import Path
@@ -20,9 +20,11 @@ from llm_design_bench.evaluation.llmdm_protocol import (
     save_method_plan,
 )
 from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
+from llm_design_bench.memory_cli import app as memory_app
 from llm_design_bench.optimizers.registry import get_method_metadata
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+app.add_typer(memory_app, name="memory")
 
 
 @app.command()

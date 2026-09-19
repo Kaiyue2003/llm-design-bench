@@ -93,6 +93,20 @@ The upstream logged data and simulator checkpoints are external inputs. Use only
 a trusted checkout: their pickle/checkpoint formats can execute code when loaded.
 The manifest records hashes, and the simulator is only exposed to the evaluator.
 
+## Memory retrieval (development replay)
+
+An independent [memory retrieval development workflow](docs/MEMORY_RETRIEVAL.md)
+validates the external v1 ZIP, prepares task-grouped manifests, and replays four
+outcome-blind baselines against original logged observations. It saves decisions
+before scoring and reports task-balanced metrics with explicit missing coverage.
+Use `llm-design-bench memory prepare / freeze / run / verify` with an explicitly
+agreed split, method list and seeds. Its separate `MemorySelector.fit/select`
+interface currently supports only these four baselines; no LLM training or paid
+API is used. Frozen plans and append-only attempts support verified resumption.
+The existing pip package and Docker image expose the same memory subcommands;
+the external ZIP is not bundled. No official memory split is selected by this
+integration, and the DataMixture workflow above remains unchanged.
+
 ## Python API and synthetic tasks
 
 The generic simplex/box task API and 47 synthetic functions remain available for

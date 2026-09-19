@@ -30,6 +30,8 @@ jobs:
         run: |
           llm-design-bench --help
           llm-design-bench methods
+          llm-design-bench memory --help
+          llm-design-bench memory methods
           llm-design-bench-llmdm --help
           llm-design-bench-report --help
 
@@ -70,3 +72,4 @@ jobs:
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench" --help
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench-llmdm" --help
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench-report" --help
+          "$RUNNER_TEMP/wheel-env/bin/python" "$GITHUB_WORKSPACE/scripts/memory_smoke.py" --results-root "$RUNNER_TEMP/wheel-memory-smoke"

@@ -61,6 +61,24 @@ jobs:
         run: |
           # Exercise the same identity, directory preparation and Compose path as users.
           sh scripts/reproduce_docker.sh --smoke
+      - name: Exercise memory CLI with a read-only invented ZIP
+        env:
+          LLM_DESIGN_BENCH_IMAGE: ${{ fromJSON(steps.metadata.outputs.json).tags[0] }}
+          RESULTS_DIR: ${{ runner.temp }}/container-smoke
+          ASSETS_DIR: ${{ runner.temp }}/container-assets
+        run: |
+          # The previous wrapper created these host-owned bind mount directories.
+          python - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tests").resolve()))
+          from memory_fixtures import write_memory_release
+          write_memory_release(Path(os.environ["ASSETS_DIR"]), name="memory-smoke.zip")
+          PY
+          LLMDM_CONTAINER_USER="$(id -u):$(id -g)" docker compose run --rm --entrypoint python benchmark \
+            /app/scripts/memory_smoke.py --archive /assets/memory-smoke.zip \
+            --results-root /results/memory-smoke
       - name: Verify host access to container artifacts
         env:
           RESULTS_DIR: ${{ runner.temp }}/container-smoke
@@ -78,6 +96,10 @@ jobs:
           assert report["scientific_result"] is False
           assert report["formal_rank_eligible"] is False
           assert report["formal_missing_seeds"] == 7
+          memory = json.loads((root / "memory-smoke" / "memory_smoke_verification.json").read_text(encoding="utf-8"))
+          assert memory["status"] == "passed" and memory["methods"] == 4
+          assert memory["runs"] == 8 and memory["resume_reused"] is True
+          assert memory["scientific_result"] is False and memory["invented_data"] is True
           artifacts = [path for path in root.rglob("*") if path.suffix in {".json", ".npz"}]
           assert any(path.suffix == ".npz" for path in artifacts), "Missing candidate/evaluation artifacts"
           for path in artifacts:
