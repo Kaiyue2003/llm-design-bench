@@ -26,7 +26,7 @@ On Windows with Docker Desktop set to Linux containers:
 .\scripts\reproduce_docker.ps1 --build --smoke
 ```
 
-`methods` only lists the 27 non-SPADE formal methods; it does not load data or
+`methods` lists the 28 formal methods, including SPADE. It does not load data or
 train. `--smoke` selects the invented-data engineering check described below.
 Leading `--build` and `--smoke` can appear in either order. Without `--build`, the
 wrapper uses the selected image; with no arguments it prints CLI help.
@@ -59,10 +59,10 @@ has no passwd entry; they do not change the actual configured UID/GID.
 `scripts/container_smoke.py` creates invented logs and a fake oracle in a new
 directory and exercises the real prepare/freeze/run CLI:
 
-- all 27 methods use tiny engineering-test budgets for pilot seed 0;
+- all 28 methods use tiny engineering-test budgets for pilot seed 0;
 - K=128 candidates and per-attempt artifacts are checked;
-- only Best Logged's formal seed 38 is run and resumed without a new oracle call
-  or attempt;
+- Best Logged and SPADE each run formal seed 38 and resume without a new oracle
+  call or attempt;
 - the formal shard must remain incomplete: seven missing seeds and
   `rank_eligible=false`.
 
@@ -70,7 +70,7 @@ By default, output is under
 `results/docker/container-smoke/invented-smoke-*/run/`, including
 `smoke_verification.json`. No real checkpoint, archived result or approved
 experimental budget is read or changed. This is not a full-budget pilot, a
-27-method formal result or proof of real-data optimization quality.
+28-method formal result or proof of real-data optimization quality.
 
 Actual Compose/container execution is checked separately in Linux container CI.
 Windows wrapper argument/directory tests are not a Docker Desktop execution test;
@@ -174,7 +174,5 @@ seeds, threads and data manifest
 make runs auditable, not necessarily bitwise-identical across hardware.
 
 Historical `reference_results/` instructions require their original code and
-environment. They are unchanged and must not be relabeled as new 27-method
-results. Budget approval, new plans/full-budget pilots, full scientific
-reproduction and the deferred SPADE selection remain post-merge experimental
-work, not prerequisites for merging this ownership fix.
+environment. Keep them separate from new formal results. Budget approval, new
+plans, full-budget pilots, and scientific reproduction are experimental work.

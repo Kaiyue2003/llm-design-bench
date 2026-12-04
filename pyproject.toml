@@ -5,7 +5,7 @@ description = "Reproducible offline optimization benchmarks for LLM data mixture
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "docs/upstream-licenses/spade.txt"]
 authors = [
     { name = "Kaiyue Ma" },
 ]

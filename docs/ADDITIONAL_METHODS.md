@@ -1,16 +1,15 @@
 # Additional PyTorch methods
 
-All ten methods are callable through the generic Python API
-`make_method(id, **settings)`. Nine are selected for the integrated formal CLI;
-SPADE remains deferred and is rejected by formal freeze/load/run. They operate
-on `OfflineProblem`: logged designs, utility,
+All ten methods are callable through the formal CLI and the generic Python API
+`make_method(id, **settings)`. They operate on `OfflineProblem`: logged designs, utility,
 fidelity context, and domain constraints. The evaluator is never passed into
 training or generation. All final candidates have the requested count, device,
 dtype, and valid physical coordinates.
 
 ## Implementation status
 
-These are independent, compact **continuous PyTorch adaptations**. Each
+These are **continuous PyTorch adaptations**, including the author-derived SPADE
+core. Each
 implements the components listed below; none is marked `faithful_pytorch_port`
 or `parity_validated`. The upstream programs use different architectures,
 normalization, dataset wrappers, and sometimes online evaluation protocols.
@@ -35,7 +34,7 @@ by these integrations.
 | `bonet` | Sorted trajectories, causal transformer, Gaussian next-design likelihood, regret-to-go conditioning and autoregressive rollout | Within-fidelity bootstrap-sorted trajectories; trained proxy updates regret so rollout stays strictly offline |
 | `demo` | Conditional source diffusion, surrogate-ascent pseudo-targets, target diffusion fine-tuning, partial noising and target-directed denoising | Pseudo-targets are generated in-process; cosine/DDIM editing replaces the upstream VP-SDE/Heun solver |
 | `root` | Low/high utility strata, within-fidelity pairing, noisy Brownian bridge, displacement regression, analytic stochastic reverse transitions | Compact time-conditioned MLP; linear bridge schedule and quantile pairing for continuous tasks |
-| `spade` | Scalar conditional diffusion for p(y given x,context), moment/rank calibration, leave-one-out kNN support regularization, support-adjusted LCB and evolutionary search | Cosine schedule, compact denoiser, exact Torch kNN and seeded population search; not the unreleased paper-specific preprocessing |
+| `spade` | Authors' scalar conditional denoiser and linear schedule, moment/rank calibration, self-inclusive kNN support regularization, LCB and evolutionary search | Torch kNN and seeded evolution over feasible designs at fixed target fidelity, with a final scoring pass to return K candidates |
 
 GABO's public implementation uses a VAE representation plus an adversarial
 source critic; the catalog now reflects that boundary. SPADE's public release
@@ -43,6 +42,10 @@ provides a generic implementation but explicitly does not include the complete
 paper-specific benchmark preprocessing and configurations.
 
 ## Shared numerical choices
+
+SPADE uses the method-specific preprocessing and schedule described in
+[Method Notes](METHODS.md#spade). The other nine methods use the shared
+conventions below.
 
 - Train/validation splitting uses `split_seed`. All fitted scalers use training
   rows only. Utility remains a maximization score.
@@ -76,13 +79,12 @@ BONET's rollout length, diffusion sampling, MINs' target grid and surrogate
 training have separate method-specific controls. An empty `kwargs` mapping
 explicitly chooses current defaults, not an approved experiment-wide budget.
 
-For development, methods can still be run directly on a Python `OfflineProblem`.
-Such calls, including raw SPADE research calls, do not create a valid frozen
-formal experiment or waive its pilot/coverage requirements.
+For development, methods can run directly on a Python `OfflineProblem`.
+Formal experiments use frozen plans and the shared pilot and coverage requirements.
 
 ## Validation and reproduction
 
-`tests/test_additional_methods.py` checks every method on simplex and box data,
+`tests/test_additional_methods.py` and `tests/test_spade.py` check the methods on simplex and box data,
 with fidelity context and without it, in float32 and float64. It checks exact
 same-seed replay, preservation of the input tensors and ambient RNG, valid
 candidate counts, and finite JSON diagnostics. Component checks cover CbAS
@@ -91,10 +93,10 @@ within-fidelity trajectories, bridge moments, Gaussian probability-flow
 likelihood, reverse-KL gradients, GP acquisition and support conservatism.
 
 The container `smoke` service uses invented data and small budgets to exercise
-the 27-method workflow. Its short training does not establish optimization
+the 28-method workflow. Its short training does not establish optimization
 quality, real-data pilot readiness, or paper-table parity. See
 [Docker](DOCKER.md) for its precise scope.
 
 The historical 14-method integration and publication snapshots remain unchanged
 under `reference_results/`; their old commands require their original recorded
-commit/environment. Do not combine those numbers with a new 27-method ranking.
+commit/environment. Do not combine those numbers with a new formal ranking.

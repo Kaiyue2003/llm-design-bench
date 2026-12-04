@@ -70,8 +70,7 @@ constructor. Add a constructor round-trip test before allowing plan freezing.
 New formal runs use the existing `llm-design-bench` application and its frozen
 plan, not a method-specific command line or a restored retired runner. For the
 current integration, budget approval and the new pilot/formal campaign follow
-the code merge. Raw SPADE remains a research implementation until separately
-selected for formal use.
+the code merge.
 
 ## Porting TensorFlow or JAX code
 

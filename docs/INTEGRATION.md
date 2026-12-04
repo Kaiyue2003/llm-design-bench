@@ -1,4 +1,8 @@
-# Main integration: shared contract, methods, and formal workflow
+# Original benchmark integration
+
+This document records the original 27-method merge. The current formal roster
+has 28 methods, including the official-core-derived SPADE adapter. See
+[Integrated Methods](INTEGRATED_METHODS.md) for the current selection.
 
 ## Scope and provenance
 

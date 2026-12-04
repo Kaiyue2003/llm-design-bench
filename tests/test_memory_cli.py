@@ -107,7 +107,7 @@ def test_method_lists_remain_separate_and_do_not_open_archive(monkeypatch):
     assert all(row["learned"] is False and row["action_count"] == 10 for row in rows)
     existing = invoke(["methods"])
     assert [row["method_id"] for row in existing] == list(FORMAL_METHOD_IDS)
-    assert len(existing) == 27
+    assert len(existing) == 28
 
 
 @pytest.mark.parametrize("command", ["methods", "prepare", "freeze", "run", "verify"])

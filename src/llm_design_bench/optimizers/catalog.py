@@ -188,7 +188,7 @@ _BLUEPRINTS = {
                 "evolutionary search",
             ),
             paper_url="https://arxiv.org/abs/2605.11246",
-            source_url="https://github.com/HarryYoung2018/spade",
+            source_url="https://github.com/New-Ground-AI/SPADE",
             original_framework="PyTorch",
         ),
     )

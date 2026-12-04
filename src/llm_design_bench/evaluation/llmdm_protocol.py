@@ -23,7 +23,6 @@ from llm_design_bench.evaluation.data_manifest import (
     make_frozen_data_recipes_task_spec,
 )
 from llm_design_bench.evaluation.run_artifacts import verify_successful_attempt
-from llm_design_bench.evaluation.formal_methods import require_resolved_method
 from llm_design_bench.evaluation.plan_types import (
     FrozenMethodPlan,
     MethodPlanEntry,
@@ -158,7 +157,6 @@ def freeze_method_plan(
         method_id = entry["method_id"]
         run_id = entry.get("run_id", method_id)
         _validate_name(method_id, "method_id")
-        require_resolved_method(method_id)
         _validate_name(run_id, "run_id")
         if not isinstance(entry["kwargs"], Mapping):
             raise TypeError("method kwargs must be an object")
@@ -225,7 +223,6 @@ def validate_method_plan(
         raise ValueError("frozen plan contains no methods")
     run_ids = []
     for entry in checked["methods"]:
-        require_resolved_method(entry["method_id"])
         _validate_name(entry["run_id"], "run_id")
         run_ids.append(entry["run_id"])
         expected = "float64" if entry["method_id"] in DOUBLE_METHODS else "float32"

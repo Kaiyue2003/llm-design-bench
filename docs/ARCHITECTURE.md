@@ -80,11 +80,9 @@ establish numerical equivalence to an upstream implementation.
 
 ## Current implementations and runtime
 
-The formal registry roster contains 27 non-SPADE methods: 18 reference/forward/
-search methods from the forward branch and nine additional methods from main.
-The four overlapping baseline IDs select the forward implementations. The raw
-SPADE Python method remains available for research but is rejected by formal
-freeze/load/run. [Integrated Methods](INTEGRATED_METHODS.md) records ownership;
+The formal registry contains 28 methods, including the official-core-derived
+SPADE from the forward branch. The four overlapping baseline IDs select the
+forward implementations. [Integrated Methods](INTEGRATED_METHODS.md) records ownership;
 [Method Notes](METHODS.md) and [Additional Methods](ADDITIONAL_METHODS.md) describe
 the selected algorithms and adaptations.
 

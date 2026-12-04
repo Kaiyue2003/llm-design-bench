@@ -182,22 +182,27 @@
   },
   "spade": {
     "method_id": "spade",
-    "display_name": "SPADE",
+    "display_name": "SPADE adaptation (official-core-derived)",
     "family": "forward_surrogate",
-    "implementation_kind": "lightweight_adaptation",
-    "source_url": "https://github.com/HarryYoung2018/spade",
+    "implementation_kind": "multi_fidelity_adaptation",
+    "source_url": "https://github.com/New-Ground-AI/SPADE",
     "source_commit": "586151bbb56e246f93ca97ce33f79887a13161bd",
     "paper_url": "https://arxiv.org/abs/2605.11246",
     "original_framework": "PyTorch",
     "implementation_framework": "pytorch",
     "optional_dependencies": [],
-    "config_schema_version": 1,
-    "description": "conditional diffusion surrogate with calibration, support-proximity regularization, and conservative acquisition search",
+    "config_schema_version": 2,
+    "description": "Calibrated scalar-utility diffusion, support regularization and LCB evolution.",
     "adaptations": [
-      "independent continuous PyTorch implementation; paper-result parity not established",
-      "train-only standardized box/ALR features and explicit fidelity conditioning",
-      "scalar conditional diffusion with moment/rank and support-proximity training losses",
-      "cosine schedule, compact MLP, exact torch kNN, and seeded evolutionary LCB search"
+      "mit_attributed_official_core_with_local_generator_and_dtype_support",
+      "native_chunked_joint_feature_knn_self_included_stable_ties",
+      "compact_configurable_training_and_acquisition_budgets",
+      "visible_only_standardization_and_final_epoch_checkpoint",
+      "deterministic_ddim_only_no_unused_noise_draws",
+      "project_all_proposals_before_fixed_target_acquisition",
+      "population_independent_of_logged_size_with_offspring_slots",
+      "final_population_rescored_no_historical_noisy_best_archive",
+      "optional_support_transform_on_moments_not_rescaled_samples"
     ]
   }
 }

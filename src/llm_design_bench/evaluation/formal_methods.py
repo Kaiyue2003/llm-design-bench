@@ -1,7 +1,7 @@
-"""Reviewed built-in roster for the integrated, non-SPADE LLM-DM workflow.
+"""Reviewed built-in roster for the integrated LLM-DM workflow.
 
 The roster is not a training budget or a frozen plan. Custom registered methods
-can still use the protocol; the unresolved SPADE implementation cannot.
+can also use the protocol.
 """
 
 FORMAL_METHOD_IDS = (
@@ -32,13 +32,5 @@ FORMAL_METHOD_IDS = (
     "bonet",
     "demo",
     "root",
+    "spade",
 )
-
-
-def require_resolved_method(method_id: str) -> None:
-    """Prevent an unresolved built-in from entering a new formal run."""
-    if method_id == "spade":
-        raise ValueError(
-            "SPADE integration is deferred: neither implementation has been selected "
-            "for the unified formal workflow. Use a non-SPADE method."
-        )

@@ -12,7 +12,6 @@ SOURCES = {
     "bonet": ("siddarthk97/bonet", "14b506a695c168dea6ddaae8867cef41859fe716"),
     "demo": ("mila-iqia/Design-Editing-for-Offline-MBO", "3f02bec3a64e19b0dd36884b258ac014fd1bf0ec"),
     "root": ("cuong-dm/ROOT", "d23f14fe30d53f1fc4423ce006056672d0353906"),
-    "spade": ("HarryYoung2018/spade", "586151bbb56e246f93ca97ce33f79887a13161bd"),
 }
 
 

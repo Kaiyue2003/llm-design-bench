@@ -21,7 +21,7 @@ llm-design-bench methods
 
 Use the merged release commit and a clean source tree before freezing. Keep its
 dependency environment and source revision with the experiment. The formal
-roster has 27 non-SPADE methods; listing methods neither trains nor loads data.
+roster has 28 methods, including SPADE. The `methods` command lists the roster.
 The generic synthetic task/Python API remains available for development checks.
 
 ## 2. Prepare one shared data bundle
@@ -48,12 +48,13 @@ settings. Hashes establish identity, not the safety of third-party code.
 ## 3. Freeze approved method budgets
 
 The owners supply a `methods.json` list of objects containing `method_id`, optional
-`run_id`, and an explicit `kwargs` mapping. This small shape example is **not a
-27-method experimental configuration**:
+`run_id`, and an explicit `kwargs` mapping. This example selects Best Logged
+and SPADE:
 
 ```json
 [
-  {"method_id": "best_logged", "kwargs": {}}
+  {"method_id": "best_logged", "kwargs": {}},
+  {"method_id": "spade", "kwargs": {}}
 ]
 ```
 
@@ -72,8 +73,7 @@ llm-design-bench freeze \
 ```
 
 Freeze expands inherited defaults, checks reconstruction, and records package
-and data identities. SPADE is rejected until its formal implementation is
-selected. Preparation and freezing do not run model training.
+and data identities. Preparation and freezing do not run model training.
 
 ## 4. Pilot, then formal runs
 
@@ -141,6 +141,6 @@ small `smoke` check. It does not choose budgets or remove the pilot requirement.
 Files under `reference_results/` are unchanged historical evidence. Reproducing
 their old commands requires each archive's recorded original code and environment.
 The old 14-method integration, publication, and 19-method forward tables do not
-become new 27-method results by changing their labels. Historical configurations,
+become new formal results by changing their labels. Historical configurations,
 source pins, CSVs and documentation stay in their archive/history rather than
 being installed as parallel active experiment workflows.

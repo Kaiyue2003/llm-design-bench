@@ -31,8 +31,7 @@ task and metric tests do not require those external assets.
 
 Code integration is reviewed with regression, packaging and small runtime checks.
 New experimental budgets, frozen release plans and full-budget pilots are agreed
-and run **after merge**. Full benchmark reproduction and deferred SPADE selection
-are not prerequisites for this code merge. Record unavailable container/CUDA
+and run **after merge**. Record unavailable container/CUDA
 checks honestly rather than treating CPU tests as equivalent validation.
 
 Before opening a pull request, run:

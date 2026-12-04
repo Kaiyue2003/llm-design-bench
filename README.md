@@ -13,12 +13,10 @@ for cross-entropy, `utility = -loss`.
 `llm-design-bench-llmdm` is an explicit alias for the **same application**, not a
 second experiment workflow. Reporting uses `llm-design-bench-report`.
 
-The integrated formal roster contains **27 non-SPADE methods**: 18 reference,
-forward-model and search methods, plus nine inverse/generative/other methods.
+The formal benchmark includes **28 methods**, including the official-core-derived
+PyTorch SPADE adaptation.
 Their implementation ownership, adaptations and precision are documented in
 [Integrated Methods](docs/INTEGRATED_METHODS.md) and [Method Notes](docs/METHODS.md).
-SPADE remains available in the Python research API, but formal plans reject it
-until the two development lines' implementations are reconciled.
 
 | Setting | Agreed rule |
 | --- | --- |
@@ -31,14 +29,19 @@ until the two development lines' implementations are reconciled.
 | Pilot | Full configured budget, seed 0; cost/stability/artifact checks |
 | Formal seeds | 38–45; logged data stays fixed |
 
-The code integration does not select final training budgets. **After merge**, the
-method owners agree their budgets, freeze a new plan against the merged release,
-and run pilots before the eight-seed experiments. Full experimental reproduction
-and the deferred SPADE decision are not prerequisites for merging this code.
+For a formal experiment, choose method-specific budgets, freeze a new plan
+against the installed release, and run pilots before the eight-seed experiments.
 
 ## Installation
 
-Install the checkout you intend to run:
+Install from GitHub. Pin the Git revision for a reproducible run.
+
+```bash
+python -m pip install "llm-design-bench @ git+https://github.com/Kaiyue2003/llm-design-bench.git"
+llm-design-bench methods
+```
+
+To develop locally:
 
 ```bash
 git clone https://github.com/Kaiyue2003/llm-design-bench.git
@@ -50,8 +53,6 @@ llm-design-bench methods
 
 Python 3.11 and 3.12 are supported. The package uses PyTorch, with GPyTorch for
 GA on GP, BO-qEI and GABO; BDI uses kernel ridge regression, not a GP posterior.
-During integration, check out the reviewed integration revision rather than
-assuming the public default branch already contains these changes.
 
 ## Running a formal experiment
 
@@ -65,6 +66,11 @@ trusted data-recipes checkout + checkpoints
   → formal runs (seeds 38–45)
   → verify and summarize saved artifacts
 ```
+
+Select SPADE in the methods JSON with `{"method_id": "spade", "kwargs": {}}`
+to freeze its current defaults. The same PyTorch adapter is available through
+`make_method("spade")` for an `OfflineProblem` built from your own logged data.
+See [SPADE method details](docs/METHODS.md#spade).
 
 `methods`, `prepare`, and `freeze` do not train or query the oracle. `run` does.
 Use the complete path-based examples in [Reproducing Results](docs/REPRODUCING.md)
@@ -143,7 +149,7 @@ Committed [reference results](reference_results/) are immutable historical
 archives. Their documented old commands require the original recorded commit and
 environment; the retired experiment entry points are not installed here. Those
 tables, including the 14-method integration snapshot and the 19-method forward
-campaign, must not be merged into a new 27-method formal ranking.
+campaign, must not be merged into a new formal ranking.
 
 ## Development
 

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def _ci_smoke_script() -> str:
     workflow = (ROOT / ".github/workflows/container.yml").read_text(encoding="utf-8")
     smoke_step = workflow.split(
-        "      - name: Exercise all 27 methods on invented data and verify resume\n", 1
+        "      - name: Exercise the formal roster on invented data and verify resume\n", 1
     )[1].split("      - name:", 1)[0]
     return smoke_step.split("        run: |\n", 1)[1]
 
