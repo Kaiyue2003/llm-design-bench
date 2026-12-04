@@ -149,7 +149,7 @@ Committed [reference results](reference_results/) are immutable historical
 archives. Their documented old commands require the original recorded commit and
 environment; the retired experiment entry points are not installed here. Those
 tables, including the 14-method integration snapshot and the 19-method forward
-campaign, must not be merged into a new 27-method formal ranking.
+campaign, must not be merged into a new formal ranking.
 
 ## Development
 

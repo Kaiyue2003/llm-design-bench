@@ -141,6 +141,6 @@ small `smoke` check. It does not choose budgets or remove the pilot requirement.
 Files under `reference_results/` are unchanged historical evidence. Reproducing
 their old commands requires each archive's recorded original code and environment.
 The old 14-method integration, publication, and 19-method forward tables do not
-become new 27-method results by changing their labels. Historical configurations,
+become new formal results by changing their labels. Historical configurations,
 source pins, CSVs and documentation stay in their archive/history rather than
 being installed as parallel active experiment workflows.
