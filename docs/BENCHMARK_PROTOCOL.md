@@ -203,8 +203,8 @@ Incomplete formal seed coverage is retained in reports but is not rank-eligible.
 `llm-design-bench-report from-unified` only creates reports. Docker invokes the
 same formal application.
 Generic task/method Python APIs remain available for research, not as an alternate
-formal protocol. SPADE remains outside the formal roster until resolved.
+formal protocol.
 
 Retired experiment CLIs/runners are not installed. Historical commands and results
 under `reference_results/` require their original recorded commit/environment and
-must not be combined into a new 27-method formal ranking.
+must not be combined into a new formal ranking.

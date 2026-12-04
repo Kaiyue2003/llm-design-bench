@@ -1,7 +1,7 @@
 # Method Notes
 
 This page describes the current registered implementations. The formal LLM-DM
-roster is the 27 non-SPADE methods in [Integrated Methods](INTEGRATED_METHODS.md).
+roster contains the 28 methods listed in [Integrated Methods](INTEGRATED_METHODS.md).
 Use `llm-design-bench methods` to list them. Historical task-based optimizer
 classes and their experiment runners are not the current runtime.
 
@@ -98,17 +98,35 @@ semantics. See [Integrated Methods](INTEGRATED_METHODS.md) for backend details.
 These methods retain their adaptation disclosures. A working PyTorch interface
 and component tests are not a claim that all original papers are reproduced.
 
-## Additional methods and deferred SPADE
+## Additional methods
 
 CbAS, MINs, DDOM, GABO, GTG, RGD, BONET, DEMO and ROOT are the nine additional
 formal integrations. [Additional Methods](ADDITIONAL_METHODS.md) documents
 their algorithms, source revisions and material substitutions. The catalog uses
 `implemented_adaptation`; upstream parity requires separate evidence.
 
-The main-branch SPADE implementation remains callable through the generic Python
-registry for research and tests. It is **not selected for the formal workflow**:
-freezing, loading and running a formal SPADE plan are rejected. Resolving it is
-separate from merging the 27-method code.
+## SPADE
+
+The `spade` ID uses the official-core-derived, fully PyTorch adaptation for both
+formal plans and direct Python calls. It uses the authors' scalar conditional
+denoiser, linear diffusion schedule, moment and rank calibration, and
+self-inclusive nearest-neighbor support regularization. The default acquisition
+is the Monte Carlo mean minus a multiple of its standard deviation. The optional
+inference support adjustment defaults to off.
+
+The adapter fits on visible data, uses deterministic DDIM with a run-local
+generator, and holds target fidelity fixed while evolving designs. It projects
+each candidate into the design space before scoring and returns the best K
+entries from the final scored population. For direct calls, supply two or more
+logged rows and their utilities, design constraints, and any fidelity context in
+an `OfflineProblem`.
+
+Use `diff_epochs`, `diff_batch`, `acq_mc_samples`, and `ea_gens` to control
+SPADE training and search. Freeze records the complete constructor settings.
+The earlier lightweight SPADE used different settings and is reproducible at
+its [original release revision](https://github.com/Kaiyue2003/llm-design-bench/tree/5baa38e5be456a71e3a42ce9d135afa0898bc3ed).
+See the [source audit](https://github.com/Kaiyue2003/llm-design-bench/blob/05b35452c6325080705a16dd21009a8f9a536421/docs/SPADE_SOURCE_AUDIT.md)
+for author attribution, component checks, and the public release's coverage.
 
 ## Metrics and experimental budgets
 

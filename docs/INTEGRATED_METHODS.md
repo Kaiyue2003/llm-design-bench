@@ -1,8 +1,8 @@
-# Integrated non-SPADE methods
+# Integrated benchmark methods
 
 The default formal entry point is `llm-design-bench`; `llm-design-bench-llmdm`
 is an alias for the same application. `llm-design-bench methods` lists the
-27 integrated IDs and protocol dtypes without loading data or training.
+28 integrated IDs and protocol dtypes without loading data or training.
 Docker's `benchmark` service invokes this same CLI, not a separate runner.
 
 ## Implementation ownership
@@ -12,7 +12,7 @@ Docker's `benchmark` service invokes this same CLI, not a separate runner.
 | Reference baselines | `best_logged`, `random_search`, `sobol` | Forward branch |
 | Forward/search methods | `offline_mlp`, `standard_ga`, `coms`, `bdi`, `ga_on_gp`, `bo_qei`, `cma_es`, `reinforce`, `mc_dropout`, `roma`, `ict`, `tri_mentoring`, `ltr`, `match_opt`, `pgs` | Forward branch |
 | Additional methods | `cbas`, `mins`, `ddom`, `gabo`, `gtg`, `rgd`, `bonet`, `demo`, `root` | Main branch, with GABO's GP migrated as described below |
-| Deferred | `spade` | Neither competing implementation selected for the formal workflow |
+| SPADE | `spade` | Official-core-derived PyTorch adaptation from the forward branch |
 
 Sources are main `09991781f82b5f2f5ae1d249ac1e211c4e00c225` and forward branch
 `05b35452c6325080705a16dd21009a8f9a536421`. Method-specific provenance and adaptation
@@ -26,14 +26,12 @@ classes/runners are removed. There is no duplicate registration or parallel old
 experiment workflow. Historical results require their recorded original code,
 not a compatibility optimizer selected by the current runtime.
 
-Main's SPADE file and raw registry entry remain available for Python research.
-Formal plan freezing, loading, and execution reject `method_id="spade"`, including
-when a different `run_id` is supplied. The forward branch's SPADE remains in its
-original checkout/history. No SPADE result or frozen artifact is modified.
+The SPADE entry uses the authors' released core with PyTorch nearest neighbors
+and constrained evolutionary search. See [SPADE method details](METHODS.md#spade).
 
 ## One experiment protocol, method-specific internals
 
-All 27 methods receive only the shared visible data through `OfflineProblem` and
+All 28 methods receive only the shared visible data through `OfflineProblem` and
 return unevaluated candidates through `MethodResult`. They cannot access the
 evaluator's oracle or hidden/reference utilities. The evaluator attaches the
 target fidelity and saves candidates before evaluation.
@@ -85,5 +83,5 @@ Old archives remain unchanged and identifiable by their original source/plan.
 
 The unified entry point and Docker services are code-integration changes, not a
 new formal training or real-oracle evaluation campaign. Budget approval, new-plan
-freezing, full-budget pilots and deferred SPADE selection are not prerequisites
+freezing and full-budget pilots are not prerequisites
 for the code merge.

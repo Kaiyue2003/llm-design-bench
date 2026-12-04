@@ -29,7 +29,7 @@ app.add_typer(memory_app, name="memory")
 
 @app.command()
 def methods() -> None:
-    """List integrated formal methods, excluding deferred SPADE; no training."""
+    """List integrated formal methods without training."""
     typer.echo(
         json.dumps(
             [

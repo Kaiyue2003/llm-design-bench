@@ -53,7 +53,7 @@ jobs:
           docker run --rm
           "$IMAGE_REF"
           methods
-      - name: Exercise all 27 methods on invented data and verify resume
+      - name: Exercise the formal roster on invented data and verify resume
         env:
           LLM_DESIGN_BENCH_IMAGE: ${{ fromJSON(steps.metadata.outputs.json).tags[0] }}
           RESULTS_DIR: ${{ runner.temp }}/container-smoke

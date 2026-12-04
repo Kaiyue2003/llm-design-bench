@@ -22,15 +22,15 @@ SPEC.loader.exec_module(smoke)
 
 def test_smoke_config_covers_exact_reviewed_roster() -> None:
     entries = smoke.smoke_methods()
-    assert len(entries) == 27
+    assert len(entries) == len(FORMAL_METHOD_IDS) == 28
     assert {entry["method_id"] for entry in entries} == set(FORMAL_METHOD_IDS)
-    assert "spade" not in FORMAL_METHOD_IDS
+    assert "spade" in FORMAL_METHOD_IDS
     for entry in entries:
         make_method(entry["method_id"], **entry["kwargs"])
 
 
 @pytest.mark.parametrize(
-    "methods", [[], ["best_logged", "best_logged"], ["spade"], ["random_search"]]
+    "methods", [[], ["best_logged", "best_logged"], ["best_logged", "unknown"]]
 )
 def test_invalid_smoke_selection_writes_nothing(tmp_path, methods) -> None:
     output = tmp_path / "not-created"
@@ -55,13 +55,13 @@ def test_smoke_checks_persistence_resume_and_partial_seed_coverage(
     sentinel = tmp_path / "previous-results.txt"
     sentinel.write_text("preserve", encoding="utf-8")
     output = tmp_path / "run"
-    result = smoke.run_smoke(output, method_ids=["best_logged"])
+    result = smoke.run_smoke(output, method_ids=["best_logged", "spade"])
     assert result == {
         "status": "passed",
         "scientific_result": False,
         "invented_data": True,
-        "pilot_methods": 1,
-        "formal_shard_rows": 1,
+        "pilot_methods": 2,
+        "formal_shard_rows": 2,
         "formal_missing_seeds": 7,
         "formal_rank_eligible": False,
         "resume_reused_attempt": True,
@@ -70,7 +70,7 @@ def test_smoke_checks_persistence_resume_and_partial_seed_coverage(
     assert sentinel.read_text(encoding="utf-8") == "preserve"
     assert (output / "smoke_verification.json").is_file()
     with pytest.raises(FileExistsError):
-        smoke.run_smoke(output, method_ids=["best_logged"])
+        smoke.run_smoke(output, method_ids=["best_logged", "spade"])
     assert sentinel.read_text(encoding="utf-8") == "preserve"
 
 

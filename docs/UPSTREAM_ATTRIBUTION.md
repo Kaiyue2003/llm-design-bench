@@ -1,8 +1,8 @@
 # Upstream references and attribution
 
-The additional method integrations are independent continuous PyTorch
-implementations of the cited algorithmic mechanisms. They do not bundle or
-import the inspected upstream repositories. Exact inspected revisions and
+The additional method integrations use continuous PyTorch. SPADE adapts the
+authors' released diffusion and regularization code under the bundled MIT
+license. Exact inspected revisions and
 paper/source URLs are in [UPSTREAM_REVISIONS.json](UPSTREAM_REVISIONS.json).
 That manifest also lists every material implementation substitution.
 

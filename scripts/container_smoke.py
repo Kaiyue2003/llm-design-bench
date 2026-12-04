@@ -1,8 +1,8 @@
 """Exercise the installed formal CLI with invented data, never real experiments.
 
-All 27 reviewed methods receive tiny *engineering-test* budgets and the protocol's
-K=128. The pilot covers every method; a one-seed Best Logged formal shard checks
-the pilot gate, saved artifacts and resume. It must remain incomplete/unranked.
+All reviewed methods receive tiny *engineering-test* budgets and the protocol's
+K=128. The pilot covers every selected method. A one-seed formal shard checks
+Best Logged and SPADE (when selected), saved artifacts and resume.
 No published data, checkpoint, experiment plan or result is read or overwritten.
 This script is a container/source test utility, not another benchmark entry point.
 """
@@ -118,6 +118,19 @@ SMOKE_METHOD_KWARGS = {
     "bonet": {**_GENERATIVE, "trajectory_length": 3, "trajectory_count": 8},
     "demo": {**_DIFFUSION, "editing_epochs": 1, "pseudo_samples": 8},
     "root": {**_GENERATIVE},
+    "spade": {
+        "diff_hidden": 8,
+        "diff_t_dim": 4,
+        "diff_steps": 8,
+        "diff_epochs": 1,
+        "diff_batch": 8,
+        "calib_mc_samples": 2,
+        "calib_mc_steps": 2,
+        "acq_mc_samples": 2,
+        "acq_mc_steps": 2,
+        "ea_elite": 4,
+        "ea_gens": 1,
+    },
 }
 
 
@@ -130,7 +143,7 @@ def smoke_methods(method_ids: Sequence[str] | None = None) -> list[dict]:
     if not selected or len(set(selected)) != len(selected):
         raise ValueError("Select a nonempty, unique method list")
     if set(selected) - set(FORMAL_METHOD_IDS):
-        raise ValueError("Smoke methods must belong to the non-SPADE formal roster")
+        raise ValueError("Smoke methods must belong to the formal roster")
     if "best_logged" not in selected:
         raise ValueError("The resume/gate smoke requires best_logged")
     return [
@@ -314,7 +327,9 @@ def run_smoke(
         [*base, "--phase", "pilot", "--results-dir", str(pilot)],
         output / "03-pilot.log",
     )
-    _verify_phase(pilot, {entry["method_id"] for entry in methods}, 0)
+    selected = {entry["method_id"] for entry in methods}
+    _verify_phase(pilot, selected, 0)
+    formal_methods = ("best_logged", "spade") if "spade" in selected else ("best_logged",)
     formal_args = [
         *base,
         "--phase",
@@ -323,34 +338,34 @@ def run_smoke(
         str(formal),
         "--pilot-results",
         str(pilot),
-        "--run-id",
-        "best_logged",
         "--seed",
         "38",
     ]
+    for method_id in formal_methods:
+        formal_args.extend(["--run-id", method_id])
     _run_cli(command_prefix, formal_args, output / "04-formal-shard.log")
-    before_rows = _verify_phase(formal, {"best_logged"}, 38)
+    before_rows = _verify_phase(formal, set(formal_methods), 38)
     calls_before = oracle_log.read_bytes()
     _run_cli(command_prefix, [*formal_args, "--resume"], output / "05-resume.log")
-    resumed = _verify_phase(formal, {"best_logged"}, 38)
+    resumed = _verify_phase(formal, set(formal_methods), 38)
     pd.testing.assert_frame_equal(before_rows, resumed)
     if oracle_log.read_bytes() != calls_before:
         raise AssertionError("Resume queried the fake oracle again")
     summary = pd.read_csv(formal / "method_seed_summary.csv")
     if (
-        len(summary) != 1
+        len(summary) != len(formal_methods)
         or summary["rank_eligible"].any()
         or summary["complete_seed_set"].any()
     ):
         raise AssertionError("A one-seed smoke shard must not be ranked as complete")
-    if summary.iloc[0]["requested_runs"] != 8 or summary.iloc[0]["missing_runs"] != 7:
+    if not (summary["requested_runs"].eq(8) & summary["missing_runs"].eq(7)).all():
         raise AssertionError("Smoke shard lost the formal eight-seed requirement")
     result = {
         "status": "passed",
         "scientific_result": False,
         "invented_data": True,
         "pilot_methods": len(methods),
-        "formal_shard_rows": 1,
+        "formal_shard_rows": len(formal_methods),
         "formal_missing_seeds": 7,
         "formal_rank_eligible": False,
         "resume_reused_attempt": True,

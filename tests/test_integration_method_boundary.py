@@ -69,7 +69,7 @@ def _visible_problem():
     )
 
 
-def test_all_non_spade_methods_freeze_complete_defaults_and_validate(
+def test_all_formal_methods_freeze_complete_defaults_and_validate(
     frozen_bundle, tmp_path
 ):
     plan = protocol.freeze_method_plan(
@@ -77,7 +77,7 @@ def test_all_non_spade_methods_freeze_complete_defaults_and_validate(
         [{"method_id": name, "kwargs": {}} for name in FORMAL_METHOD_IDS],
         experiment_id="integration-defaults",
     )
-    assert len(plan["methods"]) == 27
+    assert len(plan["methods"]) == len(FORMAL_METHOD_IDS) == 28
     for entry in plan["methods"]:
         method = make_method(entry["method_id"])
         # Inspect constructor attributes independently of the resolver. Derived

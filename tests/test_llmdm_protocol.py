@@ -69,7 +69,7 @@ def test_all_registered_methods_configs_round_trip_without_training(bundle):
         experiment_id="defaults-roundtrip",
     )
     protocol.validate_method_plan(plan, bundle)
-    assert len(plan["methods"]) == 27
+    assert len(plan["methods"]) == len(FORMAL_METHOD_IDS) == 28
 
 
 def test_plan_tampering_data_mismatch_and_source_drift_rejected(bundle, monkeypatch):
@@ -235,51 +235,32 @@ def test_cli_help_separates_preparation_from_execution():
 
 
 @pytest.mark.parametrize("run_id", ["spade", "renamed-spade"])
-def test_spade_is_deferred_even_with_a_run_alias(bundle, run_id):
-    with pytest.raises(ValueError, match="SPADE integration is deferred"):
-        protocol.freeze_method_plan(
-            bundle,
-            [{"method_id": "spade", "run_id": run_id, "kwargs": {}}],
-            experiment_id="deferred",
-        )
-
-
-def test_spade_plan_cannot_be_loaded_or_executed(bundle, tmp_path, monkeypatch):
-    # Even a self-consistent, rehashed plan cannot bypass the integration gate.
-    from llm_design_bench.optimizers import make_method
-
-    plan = _plan(bundle)
-    entry = plan["methods"][0]
-    entry.update(method_id="spade", kwargs=make_method("spade").configuration())
-    payload = {key: value for key, value in plan.items() if key != "plan_id"}
-    plan["plan_id"] = protocol._digest(payload)
-    path = protocol.save_method_plan(plan, tmp_path / "deferred.json")
-
-    def must_not_load_task(*args, **kwargs):
-        pytest.fail("deferred method must be rejected before task/oracle loading")
-
-    monkeypatch.setattr(
-        protocol, "make_frozen_data_recipes_task_spec", must_not_load_task
+def test_official_spade_plan_round_trips_with_a_run_alias(bundle, tmp_path, run_id):
+    plan = protocol.freeze_method_plan(
+        bundle,
+        [{"method_id": "spade", "run_id": run_id, "kwargs": {"diff_epochs": 2}}],
+        experiment_id="spade",
     )
-    with pytest.raises(ValueError, match="SPADE integration is deferred"):
-        protocol.load_method_plan(path, bundle)
-    with pytest.raises(ValueError, match="SPADE integration is deferred"):
-        protocol.run_frozen_experiment(
-            bundle,
-            plan,
-            data_recipes_root=tmp_path,
-            results_dir=tmp_path,
-            phase="pilot",
-        )
+    entry, = plan["methods"]
+    assert entry["run_id"] == run_id
+    assert entry["dtype"] == "float32"
+    assert entry["kwargs"]["diff_epochs"] == 2
+    assert entry["kwargs"]["support_transform"] is False
+    path = protocol.save_method_plan(plan, tmp_path / "spade.json")
+    assert protocol.load_method_plan(path, bundle) == plan
 
 
-def test_formal_cli_roster_and_precision_exclude_deferred_spade():
+def test_formal_cli_roster_and_precision_include_official_spade():
     result = CliRunner().invoke(app, ["methods"])
     assert result.exit_code == 0
     rows = json.loads(result.output)
     assert tuple(row["method_id"] for row in rows) == FORMAL_METHOD_IDS
-    assert len(rows) == len(set(FORMAL_METHOD_IDS)) == 27
-    assert "spade" not in FORMAL_METHOD_IDS
+    assert len(rows) == len(set(FORMAL_METHOD_IDS)) == 28
+    assert next(row for row in rows if row["method_id"] == "spade") == {
+        "method_id": "spade",
+        "display_name": "SPADE adaptation (official-core-derived)",
+        "dtype": "float32",
+    }
     assert {row["method_id"] for row in rows if row["dtype"] == "float64"} == {
         "bdi",
         "ga_on_gp",

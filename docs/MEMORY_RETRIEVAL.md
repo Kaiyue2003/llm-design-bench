@@ -6,7 +6,7 @@ baselines, original-log replay, audited output files, and task-balanced reports.
 It has a Python API and `llm-design-bench memory` commands, also available through
 the existing Docker entry point. These four baselines do not train a selector or
 call a live agent/LLM. Existing DataMixture plans, methods, results and top-level
-CLI commands are unchanged; its 27 methods are not automatically memory methods.
+CLI commands are unchanged. Memory replay has its own method registry.
 
 ## External data
 
@@ -257,7 +257,7 @@ directory for inspection and replay the **same saved choices** into a new one.
 No resampling or model training is needed. The higher-level frozen runner below
 automates this append-only attempt handling. Current training views do not expose parent pairing; future paired-loss
 methods need controlled training-only group/target fields rather than raw access
-to the evaluator dataset. The existing 27 methods are not automatically adapted.
+to the evaluator dataset.
 
 ## Method interface and frozen execution
 

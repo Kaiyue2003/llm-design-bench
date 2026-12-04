@@ -9,7 +9,6 @@ from llm_design_bench.optimizers.adaptive_generative import cbas_log_weights
 from llm_design_bench.optimizers.diffusion_methods import probability_flow_log_density, reverse_kl_proxy_loss
 from llm_design_bench.optimizers.gabo import LatentGP, expected_improvement
 from llm_design_bench.optimizers.root import bridge_posterior, bridge_sample
-from llm_design_bench.optimizers.spade import support_lcb, support_statistics
 from llm_design_bench.optimizers.torch_components import Diffusion, classifier_free_condition
 from llm_design_bench.optimizers.trajectory_methods import RegretTransformer, construct_trajectories, regret_to_go
 from llm_design_bench.problem import OfflineProblem, ProblemMetadata, RunContext
@@ -27,8 +26,6 @@ TINY_CONFIG = {
     "gtg": {"diffusion_steps": 8, "trajectory_length": 3, "trajectory_count": 8},
     "gabo": {"initial_points": 4, "acquisition_steps": 2, "acquisition_restarts": 2, "critic_steps": 2},
     "root": {},
-    "spade": {"diffusion_steps": 8, "sampling_steps": 3, "mc_samples": 2,
-              "calibration_samples": 2, "calibration_steps": 3},
 }
 
 
@@ -162,17 +159,12 @@ def test_probability_flow_stationary_gaussian_and_reverse_kl():
     assert torch.allclose(logq.grad, torch.tensor([1., 0.]))
 
 
-def test_gp_and_support_conservatism():
+def test_gp_expected_improvement():
     x, y = torch.tensor([[-1.], [0.], [1.]]), torch.tensor([0., 1., 0.])
     gp = LatentGP(x, y)
     mean, std = gp.predict(x)
     assert mean[1] > mean[0]
     assert torch.all(expected_improvement(mean, std, y.max()) >= 0)
-    _, radius = support_statistics(x, x, y[:, None], 1, exclude_ids=torch.arange(3))
-    assert torch.all(radius == 1)
-    draws = torch.tensor([[1., 1.], [1.1, 1.1]])
-    scores = support_lcb(draws, torch.tensor([1., math.e]), beta=1, mean_penalty=.1, sigma_base=.1, sigma_distance=.1)
-    assert scores[1] < scores[0]
 
 
 def test_float32_decoding_respects_original_float64_box_limits():
