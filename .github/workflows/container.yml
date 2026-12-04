@@ -92,7 +92,8 @@ jobs:
           reports = list(root.rglob("smoke_verification.json"))
           assert len(reports) == 1, "Expected exactly one readable smoke result"
           report = json.loads(reports[0].read_text(encoding="utf-8"))
-          assert report["status"] == "passed" and report["pilot_methods"] == 27
+          assert report["status"] == "passed" and report["pilot_methods"] == 28
+          assert report["formal_shard_rows"] == 2
           assert report["scientific_result"] is False
           assert report["formal_rank_eligible"] is False
           assert report["formal_missing_seeds"] == 7
