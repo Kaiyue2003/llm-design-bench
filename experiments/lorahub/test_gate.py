@@ -1,0 +1,77 @@
+"""Offline tests. Run with python -m pytest experiments/lorahub."""
+import numpy as np
+import pytest
+import torch
+
+from .assets import BBH, COUNT, LOCK, TASKS, check_pool, stratify
+from .evaluator import Fusion, compare, score, validate_config
+from .gate import BOUNDS, cost, select_bound, sobol, summarize
+
+
+def test_pool():
+    refs = LOCK["adapters"]
+    assert not any(check_pool(refs).values())
+    with pytest.raises(ValueError):
+        check_pool(refs[:-1] + refs[:1])
+    assert check_pool(["lorahub/flan_t5_large-Dialog_Sum@abc", *refs[1:]])["dialogsum"]
+    with pytest.raises(ValueError):
+        validate_config({"r": 8})
+
+
+def test_split():
+    rows = [{"input": "(A) a\n(B) b" + ("\n(C) c" if i < 38 else ""), "target": "(B)"}
+            for i in range(250)]
+    val, test, counts = stratify(rows, np.random.default_rng(1))
+    assert counts == {2: 42, 3: 8}
+    assert not set(val).intersection(test)
+    assert sorted(val + test) == list(range(250))
+
+
+def test_scores():
+    rows = [("(A) One\n(B) Two", "(A)")] * 2
+    metrics = score(BBH[0], rows, [" (a). ", "A"])
+    assert metrics["score"] == 0.5 and metrics["invalid"] == 1
+    assert score("dialogsum", [("", "a b"), ("", "c d")], ["a b", "c"])["score"] == pytest.approx(5/6)
+    with pytest.raises(ValueError):
+        score(BBH[1], rows, ["(A)"])
+
+
+def test_factor_fusion():
+    slots = {"A": torch.empty(1, 2), "B": torch.empty(2, 1)}
+    fusion = Fusion(slots, 2)
+    for i in range(2):
+        fusion.load(i, {"A": torch.tensor([[1., float(i)]]), "B": torch.tensor([[i], [1.]])})
+    for w in (torch.tensor([0.5, -0.25]), torch.zeros(2), torch.tensor([-0.5, 0.25])):
+        fusion.apply(w)
+        delta = slots["B"] @ slots["A"]
+        expected = torch.tensor([[-.0625, .0625], [.0625, -.0625]]) if w.any() else torch.zeros(2, 2)
+        torch.testing.assert_close(delta, expected)
+    with pytest.raises(ValueError):
+        fusion.apply(torch.tensor([float("nan"), 0.]))
+    with pytest.raises(ValueError):
+        fusion.load(0, {"A": torch.ones(1, 2)})
+    with pytest.raises(ValueError):
+        fusion.load(0, {"A": torch.ones(1, 2), "B": torch.ones(1, 2)})
+
+
+def test_trace():
+    trace = torch.tensor([1]), torch.tensor([0.25])
+    assert compare(trace, trace) == 0
+    with pytest.raises(AssertionError):
+        compare(trace, (torch.tensor([2]), trace[1]))
+    with pytest.raises(AssertionError):
+        compare(trace, (trace[0], torch.tensor([0.26])))
+
+
+def test_diagnostics():
+    points = sobol()
+    assert points.shape == (50, COUNT) and np.max(np.abs(points)) <= 1
+    np.testing.assert_array_equal(points, sobol())
+    rows = [dict(score=i / 50, invalid=0, empty=0, unique_outputs=5, seconds=2, peak_bytes=1)
+            for i in range(50)]
+    assert cost(rows)["final_seconds"] == 256
+    summary = {a: {t: summarize(rows) for t in TASKS} for a in BOUNDS}
+    assert select_bound(summary) == min(BOUNDS)
+    for a in BOUNDS:
+        summary[a]["dialogsum"] = summarize([rows[0]] * 20 + rows[20:])
+    assert select_bound(summary) is None

@@ -1,0 +1,46 @@
+# LoRAHub evaluator preflight
+
+This experiment runs on the evaluator side. It does not build the 10,000-point
+database, call an optimizer, or use Test-200 for scoring.
+
+Use Python 3.11 with PyTorch 2.6.0 and a compatible CUDA runtime. From the
+repository root, create an isolated environment, then run
+
+```bash
+python -m pip install -r experiments/lorahub/requirements.txt pytest
+python -m pytest -q experiments/lorahub
+python -m experiments.lorahub.assets --bbh results/bbh
+python -m experiments.lorahub.gate --bbh results/bbh --out results/gate0 --require-h100
+```
+
+Use a new output directory per run. For jobs MCP, pass the pinned base and
+adapters in assets.json as hf_models, dialogsum as hf_datasets and each line
+of requirements.txt as a pip entry. Use the two original UTF-8 files from
+`assets --bbh results/bbh --bbh-only` under `bbh/` in the job files.
+Set repo and ref to the Git checkout and run `bash experiments/lorahub/run_h100.sh`.
+The service caches the Python dependencies and model revisions. The named
+environment is recreated inside each container.
+
+The ordered pool comes from [LoRAHub](https://github.com/sail-sg/lorahub/blob/df73afe5f38d9ff0fd1cd43774be51c79c581cc3/lorahub/constant.py).
+Name checks cannot rule out training overlap. [BBH](https://github.com/suzgunmirac/BIG-Bench-Hard)
+uses stratified sampling by option count with largest remainders.
+[DialogSum](https://huggingface.co/datasets/knkarthick/dialogsum) validation and
+test dialogues are deduplicated. Only test IDs ending in _1 are reserved.
+Source checksums and revisions are pinned. splits.json uses zero-based BBH
+indices and original DialogSum IDs.
+
+At each projection PEFT applies 2 times the product of separately mixed B
+and A factors, following [LoRAHub](https://github.com/sail-sg/lorahub/blob/df73afe5f38d9ff0fd1cd43774be51c79c581cc3/lorahub/algorithm.py).
+The checks require identical generated tokens and compare logits at every
+generated step. The first expert is the direct PEFT reference. Indices
+0, 65 and 130 are fixed controls and lie outside boxes with radius below 1.
+
+The same 50 scrambled Sobol points are rescaled to each radius. The proposed
+rule rejects a radius if any task has a constant bottom 20, no higher score,
+or at least 90% malformed outputs. A malformed BBH answer fails to name a
+valid option after normalization. For DialogSum this counts outputs with no
+ASCII letters or digits. Among eligible radii maximize the smallest distinct
+bottom-20 count across tasks, then the sum of score gaps from the 20th to
+best point, then prefer smaller radii. If none pass, decision.json requests
+a retest. Inspect distributions.json and queries.jsonl before building.
+cost.json uses the 250 timed queries per task after warmup and excludes controls.
