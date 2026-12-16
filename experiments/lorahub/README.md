@@ -13,11 +13,20 @@ python -m experiments.lorahub.assets --bbh results/bbh
 python -m experiments.lorahub.gate --bbh results/bbh --out results/gate0 --require-h100
 ```
 
-Use a new output directory per run. For jobs MCP, pass the pinned base and
-adapters in assets.json as hf_models, dialogsum as hf_datasets and each line
-of requirements.txt as a pip entry. Use the two original UTF-8 files from
-`assets --bbh results/bbh --bbh-only` under `bbh/` in the job files.
-Set repo and ref to the Git checkout and run `bash experiments/lorahub/run_h100.sh`.
+Use a new output directory per run. For jobs MCP, push the commit, then run
+
+```bash
+python -m experiments.lorahub.assets --bbh results/jobs/lorahub-bbh
+python -m experiments.lorahub.jobs --root results/jobs
+```
+
+Pass the contents of `results/jobs/submit_job.json` as the jobs MCP
+`submit_job` arguments on the same machine. The launcher prepares eight
+upload directories under 500 MB each to avoid sending 197 model IDs to the
+scheduler. The job fetches the pinned base and DialogSum and verifies the
+ordered adapter files before loading. Use `--reuse` to verify the staged
+files and refresh the job after a new push. The generated job includes
+benchmark questions and absolute paths. Keep it under the ignored results directory.
 The service caches the Python dependencies and model revisions. The named
 environment is recreated inside each container.
 

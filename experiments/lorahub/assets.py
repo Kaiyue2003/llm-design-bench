@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import re
+import shutil
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,6 +17,7 @@ BBH = ("date_understanding", "reasoning_about_colored_objects")
 TASKS = (*BBH, "dialogsum")
 SEED = 17
 COUNT = 196
+PART_SIZE = 25
 
 
 def dump(path, data):
@@ -39,6 +41,35 @@ def check_pool(refs):
     normalized = [re.sub("[^a-z0-9]", "", name.lower()) for name in names]
     return {task: [name for name, key in zip(names, normalized)
                    if task.replace("_", "") in key] for task in TASKS}
+
+
+def adapter_dir(root, index):
+    return root / f"lorahub-part-{index // PART_SIZE:02d}" / f"{index:03d}"
+
+
+def verify_files(paths):
+    audit = []
+    checksum = hashlib.sha256()
+    for ref, path in zip(LOCK["adapters"], paths, strict=True):
+        weights = digest(path / "adapter_model.bin")
+        config = digest(path / "adapter_config.json")
+        checksum.update((weights + config).encode())
+        audit.append(dict(ref=ref, weights_sha256=weights, config_sha256=config))
+    if checksum.hexdigest() != LOCK["adapter_files_sha256"]:
+        raise ValueError("Unexpected adapter contents or order")
+    return audit
+
+
+def stage_adapters(root):
+    paths = []
+    for i, ref in enumerate(LOCK["adapters"]):
+        source = snapshot(ref)
+        dest = adapter_dir(root, i)
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in ("adapter_config.json", "adapter_model.bin"):
+            shutil.copyfile(source / name, dest / name)
+        paths.append(dest)
+    return verify_files(paths)
 
 
 def download_bbh(root):

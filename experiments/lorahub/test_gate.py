@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 
-from .assets import BBH, COUNT, LOCK, TASKS, check_pool, stratify
+from .assets import BBH, COUNT, LOCK, TASKS, adapter_dir, check_pool, stratify, verify_files
 from .evaluator import Fusion, compare, score, validate_config
 from .gate import BOUNDS, cost, select_bound, sobol, summarize
 
@@ -25,6 +25,16 @@ def test_split():
     assert counts == {2: 42, 3: 8}
     assert not set(val).intersection(test)
     assert sorted(val + test) == list(range(250))
+
+
+def test_staging(tmp_path):
+    paths = [adapter_dir(tmp_path, i) for i in range(COUNT)]
+    assert len(set(paths)) == COUNT
+    assert len({p.parent for p in paths}) == 8
+    for name in ("adapter_model.bin", "adapter_config.json"):
+        (tmp_path / name).write_bytes(b"wrong")
+    with pytest.raises(ValueError, match="contents or order"):
+        verify_files([tmp_path] * COUNT)
 
 
 def test_scores():

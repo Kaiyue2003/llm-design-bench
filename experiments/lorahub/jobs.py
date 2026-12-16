@@ -1,0 +1,37 @@
+"""Prepare local MCP inputs. This command does not submit or reserve a GPU."""
+import argparse
+import subprocess
+from pathlib import Path
+
+from .assets import (BBH, COUNT, LOCK, adapter_dir, dump, splits, snapshot, stage_adapters,
+                     verify_files)
+
+
+def job_spec(root, commit):
+    root = root.resolve()
+    bbh = root / "lorahub-bbh"
+    splits(bbh, snapshot(LOCK["dialogsum"], dataset=True))
+    folders = sorted({str(adapter_dir(root, i).parent) for i in range(COUNT)})
+    requirements = Path(__file__).with_name("requirements.txt").read_text().splitlines()
+    return dict(
+        name="lorahub-gate0-h100", repo="https://github.com/Kaiyue2003/llm-design-bench.git",
+        ref=commit, gpus=1, gpu_type="h100", cpus=8, mem="48G", time_limit="01:00:00",
+        command="bash experiments/lorahub/run_h100.sh --adapter-root /workspace",
+        hf_models=[LOCK["base"]], hf_datasets=[LOCK["dialogsum"]], pip=requirements,
+        upload_dirs=folders,
+        files={f"bbh/{task}.json": (bbh / f"{task}.json").read_bytes().decode() for task in BBH},
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--reuse", action="store_true")
+    args = parser.parse_args()
+    if args.reuse:
+        audit = verify_files([adapter_dir(args.root, i) for i in range(COUNT)])
+    else:
+        audit = stage_adapters(args.root)
+    dump(args.root / "audit.json", audit)
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    dump(args.root / "submit_job.json", job_spec(args.root, commit))

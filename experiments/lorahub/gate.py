@@ -12,7 +12,8 @@ import torch
 from scipy.stats import qmc
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-from .assets import COUNT, LOCK, SEED, TASKS, check_pool, dump, snapshot, splits
+from .assets import (COUNT, LOCK, SEED, TASKS, adapter_dir, check_pool, dump, snapshot,
+                     splits, verify_files)
 from .evaluator import (EXPERTS, LIMITS, MAX_INPUT, PROMPTS, compare, generate, install,
                         score, tokenize)
 
@@ -61,9 +62,7 @@ def gate(base, paths, batches, out, points):
         return {t: generate(model, batches[t], t, trace=True) for t in TASKS}
 
     zero = trace(base)
-    audit = []
-    model, fusion = install(base, paths, audit)
-    dump(out / "pool.json", audit)
+    model, fusion = install(base, paths)
     direct = trace(model)
     result = {"atol": 1e-5, "rtol": 0, "expert": EXPERTS[0], "max_abs_logit_error": {}}
 
@@ -137,7 +136,7 @@ def measure(model, fusion, tokenizer, batches, examples, points, out):
 
 
 @torch.inference_mode()
-def run(bbh, out, require_h100):
+def run(bbh, out, require_h100, adapter_root=None):
     gpu = torch.cuda.get_device_properties(0)
     if require_h100 and "H100" not in gpu.name.upper():
         raise RuntimeError(f"Expected an H100, got {gpu.name}")
@@ -163,7 +162,9 @@ def run(bbh, out, require_h100):
          prompts=PROMPTS, max_input=MAX_INPUT, truncation="right", max_new_tokens=LIMITS,
          do_sample=False, num_beams=1))
     print(gpu.name, versions, flush=True)
-    paths = [snapshot(ref) for ref in LOCK["adapters"]]
+    paths = [adapter_dir(adapter_root, i) if adapter_root else snapshot(ref)
+             for i, ref in enumerate(LOCK["adapters"])]
+    dump(out / "pool.json", verify_files(paths))
     root = snapshot(LOCK["base"])
     tokenizer = AutoTokenizer.from_pretrained(root, local_files_only=True, truncation_side="right")
     batches = tokenize(tokenizer, examples, "cuda")
@@ -178,5 +179,6 @@ if __name__ == "__main__":
     parser.add_argument("--bbh", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--require-h100", action="store_true")
+    parser.add_argument("--adapter-root", type=Path)
     args = parser.parse_args()
-    run(args.bbh, args.out, args.require_h100)
+    run(args.bbh, args.out, args.require_h100, args.adapter_root)

@@ -9,6 +9,7 @@
     "validation.csv": "4274d2ce7938876517c0be99884043a56082ece98f528ba8e84593041b8f4890",
     "test.csv": "e76d1299c28cb1b21def1c9b2b2caee9ee385609d06b9f1dd800634db39c45a4"
   },
+  "adapter_files_sha256": "f7a7230a6f33df14cdfc6149c163f87e1070ec488f3eba773f1e0b75fd1c2008",
   "adapters": [
     "lorahub/flan_t5_large-qasc_qa_with_separated_facts_3@c1dcfef1670e70bfd385bcd1db08ebb542833989",
     "lorahub/flan_t5_large-ag_news_subset@8a06f6a83b5f60d9ac1ff94db3592adf8038c0ff",

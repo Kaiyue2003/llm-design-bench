@@ -6,7 +6,7 @@ import torch
 from peft import PeftModel
 from rouge_score.rouge_scorer import RougeScorer
 
-from .assets import COUNT, LOCK, digest
+from .assets import COUNT, LOCK
 
 LIMITS = {"date_understanding": 8, "reasoning_about_colored_objects": 8, "dialogsum": 64}
 PROMPTS = {name: "{text}\nAnswer with only the option letter in parentheses." for name in LIMITS}
@@ -86,7 +86,7 @@ class Fusion:
                                                            self.slots.values())])
 
 
-def install(base, paths, audit):
+def install(base, paths):
     if len(paths) != COUNT:
         raise ValueError("Incomplete LoRA pool")
     for path in paths:
@@ -104,8 +104,6 @@ def install(base, paths, audit):
         file = path / "adapter_model.bin"
         state = torch.load(file, map_location="cpu", weights_only=True)
         fusion.load(i, state)
-        audit.append(dict(ref=LOCK["adapters"][i], weights_sha256=digest(file),
-                          config_sha256=digest(path / "adapter_config.json")))
         if (i + 1) % 20 == 0 or i == COUNT - 1:
             print(f"Validated {i+1}/{COUNT} adapters", flush=True)
     return model, fusion
