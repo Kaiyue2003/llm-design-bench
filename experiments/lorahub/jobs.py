@@ -6,19 +6,24 @@ from pathlib import Path
 from .assets import (BBH, COUNT, LOCK, adapter_dir, dump, splits, snapshot, stage_adapters,
                      verify_files)
 
+DEST = "lorahub/" + LOCK["adapter_files_sha256"][:16]
+
+
+def upload_specs(root):
+    folders = sorted({str(adapter_dir(root.resolve(), i).parent) for i in range(COUNT)})
+    return [dict(local_dir=folder, dest=DEST) for folder in folders]
+
 
 def job_spec(root, commit):
     root = root.resolve()
     bbh = root / "lorahub-bbh"
     splits(bbh, snapshot(LOCK["dialogsum"], dataset=True))
-    folders = sorted({str(adapter_dir(root, i).parent) for i in range(COUNT)})
     requirements = Path(__file__).with_name("requirements.txt").read_text().splitlines()
     return dict(
         name="lorahub-gate0-h100", repo="https://github.com/Kaiyue2003/llm-design-bench.git",
         ref=commit, gpus=1, gpu_type="h100", cpus=8, mem="48G", time_limit="01:00:00",
-        command="bash experiments/lorahub/run_h100.sh --adapter-root /workspace",
+        command=f"bash experiments/lorahub/run_h100.sh --adapter-root /data/{DEST}",
         hf_models=[LOCK["base"]], hf_datasets=[LOCK["dialogsum"]], pip=requirements,
-        upload_dirs=folders,
         files={f"bbh/{task}.json": (bbh / f"{task}.json").read_bytes().decode() for task in BBH},
     )
 
@@ -33,5 +38,6 @@ if __name__ == "__main__":
     else:
         audit = stage_adapters(args.root)
     dump(args.root / "audit.json", audit)
+    dump(args.root / "upload_to_data.json", upload_specs(args.root))
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dump(args.root / "submit_job.json", job_spec(args.root, commit))

@@ -20,10 +20,13 @@ python -m experiments.lorahub.assets --bbh results/jobs/lorahub-bbh
 python -m experiments.lorahub.jobs --root results/jobs
 ```
 
-Pass the contents of `results/jobs/submit_job.json` as the jobs MCP
-`submit_job` arguments on the same machine. The launcher prepares eight
-upload directories under 500 MB each to avoid sending 197 model IDs to the
-scheduler. The job fetches the pinned base and DialogSum and verifies the
+Check that jobs MCP `list_data` can access storage. Pass each entry of
+`results/jobs/upload_to_data.json` to `upload_to_data` on this machine,
+waiting for each unpack to finish before uploading the next part. Skip
+already verified parts. The eight directories are each under 500 MB.
+Keeping them in /data avoids accumulating pending job uploads.
+After all parts are present, pass `results/jobs/submit_job.json` to
+`submit_job`. The job fetches the pinned base and DialogSum and verifies the
 ordered adapter files before loading. Use `--reuse` to verify the staged
 files and refresh the job after a new push. The generated job includes
 benchmark questions and absolute paths. Keep it under the ignored results directory.

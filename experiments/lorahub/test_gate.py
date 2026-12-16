@@ -6,6 +6,7 @@ import torch
 from .assets import BBH, COUNT, LOCK, TASKS, adapter_dir, check_pool, stratify, verify_files
 from .evaluator import Fusion, compare, score, validate_config
 from .gate import BOUNDS, cost, select_bound, sobol, summarize
+from .jobs import DEST, upload_specs
 
 
 def test_pool():
@@ -31,6 +32,9 @@ def test_staging(tmp_path):
     paths = [adapter_dir(tmp_path, i) for i in range(COUNT)]
     assert len(set(paths)) == COUNT
     assert len({p.parent for p in paths}) == 8
+    uploads = upload_specs(tmp_path)
+    assert {d["local_dir"] for d in uploads} == {str(p.parent) for p in paths}
+    assert {d["dest"] for d in uploads} == {DEST}
     for name in ("adapter_model.bin", "adapter_config.json"):
         (tmp_path / name).write_bytes(b"wrong")
     with pytest.raises(ValueError, match="contents or order"):
