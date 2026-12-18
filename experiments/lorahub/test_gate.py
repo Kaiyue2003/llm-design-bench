@@ -1,10 +1,12 @@
 """Offline tests. Run with python -m pytest experiments/lorahub."""
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 import torch
 
 from .assets import BBH, COUNT, LOCK, TASKS, adapter_dir, check_pool, stratify, verify_files
-from .evaluator import Fusion, compare, score, validate_config
+from .evaluator import Fusion, compare, score, tokenize, validate_config
 from .gate import BOUNDS, cost, select_bound, sobol, summarize
 from .jobs import DEST, upload_specs
 
@@ -39,6 +41,18 @@ def test_staging(tmp_path):
         (tmp_path / name).write_bytes(b"wrong")
     with pytest.raises(ValueError, match="contents or order"):
         verify_files([tmp_path] * COUNT)
+
+
+@pytest.mark.parametrize(("task", "instruction"), [
+    ("date_understanding", "Infer the date from context."),
+    ("reasoning_about_colored_objects",
+     "Answer extremely simple questions about the colors of objects on a surface."),
+])
+def test_lorahub_zero_shot_prompt(task, instruction):
+    tokenizer = Mock()
+    question = "Which option?\nOptions:\n(A) First\n(B) Second"
+    tokenize(tokenizer, {task: [(question, "(B)")]}, "cpu")
+    assert tokenizer.call_args.args[0] == [f"{instruction}\n\nQ: {question}\nA:"]
 
 
 def test_scores():

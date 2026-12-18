@@ -41,6 +41,13 @@ test dialogues are deduplicated. Only test IDs ending in _1 are reserved.
 Source checksums and revisions are pinned. splits.json uses zero-based BBH
 indices and original DialogSum IDs.
 
+Both BBH tasks use the zero-shot prompts from
+[LoRAHub v0.1](https://github.com/sail-sg/lorahub/releases/download/0.1/data_bbh.zip).
+The task instruction precedes a blank line, then `Q:` introduces the original
+question and options. The prompt ends with `A:`. We keep the eight-token
+generation limit and exact-match scoring. Check `prompts` in each run's
+`manifest.json` before comparing scores across runs.
+
 At each projection PEFT applies 2 times the product of separately mixed B
 and A factors, following [LoRAHub](https://github.com/sail-sg/lorahub/blob/df73afe5f38d9ff0fd1cd43774be51c79c581cc3/lorahub/algorithm.py).
 The checks require identical generated tokens and compare logits at every

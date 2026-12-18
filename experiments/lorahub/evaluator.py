@@ -9,8 +9,15 @@ from rouge_score.rouge_scorer import RougeScorer
 from .assets import COUNT, LOCK
 
 LIMITS = {"date_understanding": 8, "reasoning_about_colored_objects": 8, "dialogsum": 64}
-PROMPTS = {name: "{text}\nAnswer with only the option letter in parentheses." for name in LIMITS}
-PROMPTS["dialogsum"] = "Summarize the following dialogue:\n{text}\nSummary:"
+# LoRAHub v0.1 zero_shot.jsonl contexts wrap the raw BBH question and options.
+PROMPTS = {
+    "date_understanding": "Infer the date from context.\n\nQ: {text}\nA:",
+    "reasoning_about_colored_objects": (
+        "Answer extremely simple questions about the colors of objects on a surface.\n\n"
+        "Q: {text}\nA:"
+    ),
+    "dialogsum": "Summarize the following dialogue:\n{text}\nSummary:",
+}
 MAX_INPUT = 512
 EXPERTS = (0, 65, 130)
 ROUGE = RougeScorer(["rougeL"], use_stemmer=False)
