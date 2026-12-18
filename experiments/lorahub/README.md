@@ -1,6 +1,7 @@
 # LoRAHub evaluator and offline dataset
 
-Both stages run on the evaluator side. Neither calls an optimizer or scores Test-200.
+Both stages run on the evaluator side. Neither calls an optimizer or uses a
+separate test split.
 
 ## Preflight
 
@@ -39,8 +40,10 @@ Name checks cannot rule out training overlap. [BBH](https://github.com/suzgunmir
 uses stratified sampling by option count with largest remainders.
 [DialogSum](https://huggingface.co/datasets/knkarthick/dialogsum) validation and
 test dialogues are deduplicated. Only test IDs ending in _1 are reserved.
-Source checksums and revisions are pinned. splits.json uses zero-based BBH
-indices and original DialogSum IDs.
+Source checksums and revisions are pinned. The formal dataset uses all 250
+examples from each BBH task and all 500 rows from DialogSum validation.
+There is no Val/Test split in this run. splits.json records every source
+row as val and an empty test list.
 
 Both BBH tasks use the zero-shot prompts from
 [LoRAHub v0.1](https://github.com/sail-sg/lorahub/releases/download/0.1/data_bbh.zip).
@@ -67,7 +70,7 @@ cost.json uses the 250 timed queries per task after warmup and excludes controls
 
 ## Uniform dataset
 
-After the official-prompt preflight passes, freeze the design locally with
+After the full-data preflight passes, freeze the design locally with
 the pinned NumPy version. Use the printed hash in the remote command.
 
 ```bash
@@ -79,7 +82,8 @@ bash experiments/lorahub/run_h100.sh build --workers 4 --gate /workspace/gate0 \
 Use the same BBH files, pip dependencies, HF snapshots and adapter root as
 the preflight. Provide its manifest.json, decision.json and splits.json in
 /workspace/gate0. Use a dedicated persistent output directory for one job.
-The driver creates the entire PCG64 seed-42 uniform design before scoring.
+The driver creates the entire PCG64 seed-42 uniform design before scoring all
+250/250/500 task examples.
 It checks its hash and the preflight settings. Workers process disjoint
 zero-based row ranges on separate H100s. Each line records one row and its
 three Val-50 scores. For recovery rerun the same commit, command and worker

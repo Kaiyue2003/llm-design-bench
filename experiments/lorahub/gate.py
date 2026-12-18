@@ -26,15 +26,15 @@ def sobol():
     return 2 * engine.random_base2(6)[:50] - 1
 
 
-def summarize(rows):
+def summarize(rows, example_count=50):
     scores = sorted(r["score"] for r in rows)
     if len(scores) != 50 or not all(0 <= x <= 1 for x in scores):
         raise ValueError("Expected 50 valid scores per task and bound")
-    invalid = sum(r["invalid"] for r in rows) / 2500
+    invalid = sum(r["invalid"] for r in rows) / (50 * example_count)
     distinct = len(set(scores[:20]))
     return dict(scores=scores, zero_fraction=scores.count(0) / 50,
                 mean=float(np.mean(scores)), invalid_fraction=invalid,
-                empty_fraction=sum(r["empty"] for r in rows) / 2500,
+                empty_fraction=sum(r["empty"] for r in rows) / (50 * example_count),
                 constant_output_queries=sum(r["unique_outputs"] == 1 for r in rows),
                 bottom20_distinct=distinct, headroom=scores[-1] - scores[19],
                 usable=distinct >= 2 and scores[-1] > scores[19] and invalid < 0.9)
@@ -119,7 +119,7 @@ def measure(model, fusion, tokenizer, batches, examples, points, out):
                     log.flush()
                     group.append(row)
                 rows.extend(group)
-                stats = summarize(group)
+                stats = summarize(group, len(examples[task]))
                 summary[a][task] = stats
                 print(len(rows), a, task, "mean", stats["mean"], "bottom20",
                       stats["bottom20_distinct"], "invalid", stats["invalid_fraction"],
@@ -158,7 +158,8 @@ def run(bbh, out, require_h100, adapter_root=None):
     dump(out / "manifest.json", dict(assets=LOCK, code=commit.stdout.strip(), versions=versions,
          gpu=gpu.name, memory_bytes=gpu.total_memory, cuda=torch.version.cuda,
          python=platform.python_version(), split_seed=SEED, sobol_seed=SOBOL_SEED,
-         bounds=BOUNDS, controls=EXPERTS, precision="bfloat16", batch_size=50,
+         bounds=BOUNDS, controls=EXPERTS, precision="bfloat16",
+         batch_size={task: len(examples[task]) for task in TASKS},
          prompts=PROMPTS, max_input=MAX_INPUT, truncation="right", max_new_tokens=LIMITS,
          do_sample=False, num_beams=1))
     print(gpu.name, versions, flush=True)

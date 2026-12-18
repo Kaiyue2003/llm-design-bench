@@ -1,4 +1,4 @@
-"""Freeze a uniform full-pool design and score only Val-50 on H100 workers."""
+"""Freeze a uniform full-pool design and score all selected task data."""
 import argparse
 import importlib.metadata
 import json
@@ -161,12 +161,15 @@ def verify_gate(args):
     ids = json.loads(json.dumps(ids))
     if ids != json.loads((args.gate / "splits.json").read_bytes()):
         raise ValueError("Different split IDs")
-    if any(len(examples[t]) != 50 for t in TASKS):
-        raise ValueError("Expected Val-50")
+    expected_counts = dict(date_understanding=250,
+                           reasoning_about_colored_objects=250, dialogsum=500)
+    if {task: len(examples[task]) for task in TASKS} != expected_counts:
+        raise ValueError("Expected full BBH and DialogSum validation data")
     versions = {p: importlib.metadata.version(p) for p in gate["versions"]}
     expected = dict(assets=LOCK, versions=versions, split_seed=SEED, prompts=PROMPTS,
                     max_input=MAX_INPUT, truncation="right", max_new_tokens=LIMITS,
-                    precision="bfloat16", batch_size=50, do_sample=False, num_beams=1)
+                    precision="bfloat16", batch_size=expected_counts,
+                    do_sample=False, num_beams=1)
     for key, value in expected.items():
         if gate[key] != value:
             raise ValueError(f"Gate mismatch: {key}")

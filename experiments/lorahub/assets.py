@@ -125,38 +125,22 @@ def splits(bbh, dialog):
     for name, expected in LOCK["sha256"].items():
         if digest((dialog if name.endswith(".csv") else bbh) / name) != expected:
             raise ValueError(f"Source checksum mismatch: {name}")
-    rng = np.random.default_rng(SEED)
     ids, examples = {}, {}
     for task in BBH:
         rows = json.loads((bbh / f"{task}.json").read_bytes())["examples"]
-        val, test, counts = stratify(rows, rng)
-        if len(test) != 200 or len({r["input"] for r in rows}) != 250:
-            raise ValueError(f"Unexpected BBH split for {task}")
-        ids[task] = dict(val=val, test=test, val_by_option_count=counts)
-        examples[task] = [(rows[i]["input"], rows[i]["target"]) for i in val]
+        if len(rows) != 250 or len({r["input"] for r in rows}) != 250:
+            raise ValueError(f"Unexpected BBH data for {task}")
+        ids[task] = dict(val=list(range(len(rows))), test=[])
+        examples[task] = [(row["input"], row["target"]) for row in rows]
 
-    used = set()
     ids["dialogsum"] = {}
-    for split, name, n in (("val", "validation.csv", 50), ("test", "test.csv", 200)):
-        with (dialog / name).open(encoding="utf-8", newline="") as f:
-            rows = list(csv.DictReader(f))
-        picked = []
-        for i in rng.permutation(len(rows)):
-            row = rows[i]
-            if split == "test" and not row["id"].endswith("_1"):
-                continue
-            key = " ".join(row["dialogue"].split())
-            if key and key not in used:
-                picked.append(row)
-                used.add(key)
-            if len(picked) == n:
-                break
-        keys = [r["id"] for r in picked]
-        if len(set(keys)) != n:
-            raise ValueError(f"Insufficient unique DialogSum {split} examples")
-        ids["dialogsum"][split] = keys
-        if split == "val":
-            examples["dialogsum"] = [(r["dialogue"], r["summary"]) for r in picked]
+    with (dialog / "validation.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    keys = [r["id"] for r in rows]
+    if len(rows) != 500 or len(set(keys)) != len(keys):
+        raise ValueError("Unexpected full DialogSum validation data")
+    ids["dialogsum"] = dict(val=keys, test=[])
+    examples["dialogsum"] = [(r["dialogue"], r["summary"]) for r in rows]
     return ids, examples
 
 
