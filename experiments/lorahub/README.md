@@ -1,7 +1,8 @@
-# LoRAHub evaluator preflight
+# LoRAHub evaluator and offline dataset
 
-This experiment runs on the evaluator side. It does not build the 10,000-point
-database, call an optimizer, or use Test-200 for scoring.
+Both stages run on the evaluator side. Neither calls an optimizer or scores Test-200.
+
+## Preflight
 
 Use Python 3.11 with PyTorch 2.6.0 and a compatible CUDA runtime. From the
 repository root, create an isolated environment, then run
@@ -63,3 +64,29 @@ bottom-20 count across tasks, then the sum of score gaps from the 20th to
 best point, then prefer smaller radii. If none pass, decision.json requests
 a retest. Inspect distributions.json and queries.jsonl before building.
 cost.json uses the 250 timed queries per task after warmup and excludes controls.
+
+## Uniform dataset
+
+After the official-prompt preflight passes, freeze the design locally with
+the pinned NumPy version. Use the printed hash in the remote command.
+
+```bash
+python -c "from experiments.lorahub.build_dataset import Path, freeze; print(freeze(Path('results/uniform42')))"
+bash experiments/lorahub/run_h100.sh build --workers 4 --gate /workspace/gate0 \
+  --adapter-root "$ADAPTER_ROOT" --out "$DATASET_DIR" --sha256 "$X_SHA256"
+```
+
+Use the same BBH files, pip dependencies, HF snapshots and adapter root as
+the preflight. Provide its manifest.json, decision.json and splits.json in
+/workspace/gate0. Use a dedicated persistent output directory for one job.
+The driver creates the entire PCG64 seed-42 uniform design before scoring.
+It checks its hash and the preflight settings. Workers process disjoint
+zero-based row ranges on separate H100s. Each line records one row and its
+three Val-50 scores. For recovery rerun the same commit, command and worker
+count after the previous job has stopped. A worker retries a failed row up
+to three attempts and never substitutes another point.
+
+Only complete.json indicates a successful build. X.npy and scores.npy use
+identical row order. Score columns follow the tasks array in dataset_manifest.json.
+Keep this directory on the evaluator side. No filtering or optimizer runs
+are part of this stage.
