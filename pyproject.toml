@@ -36,7 +36,8 @@ dependencies = [
     "scikit-learn>=1.4",
     "scipy>=1.11",
     "seaborn>=0.13",
-    "torch>=2.2",
+    # torch 2.16 removed torch.jit.script, which linear_operator 0.6.1 calls on import.
+    "torch>=2.2,<2.16",
     "typer>=0.12",
 ]
 
