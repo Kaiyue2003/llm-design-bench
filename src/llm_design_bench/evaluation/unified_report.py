@@ -63,6 +63,13 @@ class BenchmarkTrial:
     d_best_utility: float | None = None
 
     def __post_init__(self) -> None:
+        # Every task reaches a benchmark run through here, so this is where a
+        # missing description is caught; OfflineProblem has checked its counts.
+        if self.problem.metadata.description is None:
+            raise ValueError(
+                f"task {self.problem.metadata.task_name!r} has no TaskDescription; "
+                "set ProblemMetadata(description=...) as docs/ADDING_TASKS.md explains"
+            )
         reference = np.asarray(self.reference_utility, dtype=float).reshape(-1)
         if reference.size == 0 or not np.isfinite(reference).all():
             raise ValueError("reference_utility must be non-empty and finite")

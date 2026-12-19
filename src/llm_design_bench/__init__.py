@@ -8,6 +8,7 @@ from llm_design_bench.problem import (
     OfflineProblem,
     ProblemMetadata,
     RunContext,
+    TaskDescription,
 )
 from llm_design_bench.registry import make
 from llm_design_bench.spaces import BoxSpace, DesignSpace, SimplexSpace
@@ -36,6 +37,7 @@ __all__ = [
     "ProblemMetadata",
     "RunContext",
     "SimplexSpace",
+    "TaskDescription",
     "TensorStandardizer",
     "__version__",
     "make",

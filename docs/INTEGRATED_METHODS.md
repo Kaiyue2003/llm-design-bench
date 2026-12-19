@@ -53,7 +53,8 @@ and saved with every run; learned model state is not treated as configuration.
 ## GPyTorch backend
 
 Runtime pins are `gpytorch==1.15.2` and `linear_operator==0.6.1` in both package
-dependencies and the lockfile.
+dependencies and the lockfile. `torch` is capped below 2.16, which removed the
+`torch.jit.script` that `linear_operator` 0.6.1 calls on import.
 
 - GA on GP and BO-qEI retain the forward branch's learned exact RBF GP.
 - GABO shares the same exact model/settings but keeps its own **fixed** GP:

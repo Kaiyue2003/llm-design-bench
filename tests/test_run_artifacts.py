@@ -24,7 +24,12 @@ from llm_design_bench.evaluation.unified_report import (
     run_benchmark_suite,
 )
 from llm_design_bench.optimizers.base import OfflineBBOMethod
-from llm_design_bench.problem import MethodResult, OfflineProblem, ProblemMetadata
+from llm_design_bench.problem import (
+    MethodResult,
+    OfflineProblem,
+    ProblemMetadata,
+    TaskDescription,
+)
 from llm_design_bench.spaces import SimplexSpace
 
 
@@ -39,6 +44,12 @@ def _problem():
             task_name="artifacts-toy",
             objective_name="cross_entropy",
             extra={"utility_transform": "negative_loss"},
+            description=TaskDescription(
+                summary="Toy mixture task.",
+                design_variables=("Share of source A.", "Share of source B."),
+                context_variables=("Model size.", "Training steps."),
+                utility="Negative toy loss.",
+            ),
         ),
     )
 

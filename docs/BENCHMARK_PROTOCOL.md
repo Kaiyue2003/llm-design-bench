@@ -26,8 +26,10 @@ dataset. It contains:
 - logged designs;
 - optional logged context such as model scale and training steps;
 - logged maximization utilities;
-- the target context at which candidates must be proposed; and
-- a design-space object used to sample and validate candidates.
+- the target context at which candidates must be proposed;
+- a design-space object used to sample and validate candidates; and
+- a plain-language task description (`metadata.description`) that states what
+  each column means and never reveals the optimum or hidden rows.
 
 The hidden logged region, simulator, oracle utilities, and evaluation reference
 are not part of `OfflineProblem`. A method must not call `Task.predict`, inspect

@@ -18,12 +18,52 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class TaskDescription:
+    """Plain-language task context for methods that read text, such as LLM optimizers.
+
+    Every column a method can see gets one entry, in column order:
+    ``design_variables`` describes ``train_designs`` and ``context_variables``
+    describes ``train_context`` and ``target_context``. ``OfflineProblem`` checks
+    the counts, and every task that enters a benchmark run must provide one.
+
+    State meaning, not numbers the tensors already carry (bounds, sizes, data).
+    Never state the optimum or the best reachable utility, anything about rows
+    the method may not see, or a name that identifies a known test function.
+    See ``docs/ADDING_TASKS.md``.
+    """
+
+    summary: str
+    """What is optimized, what one logged row is, where final candidates are scored."""
+    design_variables: tuple[str, ...]
+    """Per design column, in order: what the value means and any constraint."""
+    context_variables: tuple[str, ...]
+    """Per context column, in order; say so when a column carries no information."""
+    utility: str
+    """What y measures, for example "negative loss, higher is better"."""
+
+    def __post_init__(self) -> None:
+        for name in ("summary", "utility"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"description {name} must be a non-empty string")
+        for name in ("design_variables", "context_variables"):
+            entries = getattr(self, name)
+            # A str is itself a sequence, so only an explicit tuple is accepted.
+            if not isinstance(entries, tuple):
+                raise TypeError(f"description {name} must be a tuple of strings")
+            if not all(isinstance(entry, str) and entry.strip() for entry in entries):
+                raise ValueError(f"description {name} entries must be non-empty strings")
+
+
+@dataclass(frozen=True)
 class ProblemMetadata:
     task_name: str
     objective_name: str = "utility"
     utility_direction: str = "maximize"
     source: str | None = None
     extra: Mapping[str, Any] = field(default_factory=dict)
+    # Optional here so unit-test problems stay small; BenchmarkTrial requires it.
+    description: TaskDescription | None = None
 
     def __post_init__(self) -> None:
         if not self.task_name:
@@ -32,6 +72,10 @@ class ProblemMetadata:
             raise ValueError("objective_name must not be empty")
         if self.utility_direction != "maximize":
             raise ValueError("offline problems must expose maximization utility")
+        if self.description is not None and not isinstance(
+            self.description, TaskDescription
+        ):
+            raise TypeError("description must be a TaskDescription")
 
 
 @dataclass(frozen=True)
@@ -62,6 +106,16 @@ class OfflineProblem:
             raise ValueError("train_designs do not match the design-space dimension")
         if self.train_context.shape[1] != len(self.target_context):
             raise ValueError("target_context must match the logged context dimension")
+        description = self.metadata.description
+        if description is not None:
+            if len(description.design_variables) != self.design_space.dimension:
+                raise ValueError(
+                    "description design_variables need one entry per design column"
+                )
+            if len(description.context_variables) != len(self.target_context):
+                raise ValueError(
+                    "description context_variables need one entry per context column"
+                )
         if not (
             self.train_designs.device
             == self.train_context.device

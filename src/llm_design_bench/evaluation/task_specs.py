@@ -16,11 +16,13 @@ from llm_design_bench.tasks.data_recipes import (
     DOMAIN_ORDER,
     MODEL_SCALE_LABELS,
     DataRecipesTask,
+    data_recipes_description,
 )
 from llm_design_bench.tasks.synthetic_functions import (
     CATEGORY_DISPLAY_NAMES,
     SYNTHETIC_FUNCTIONS,
     SyntheticFunctionTask,
+    synthetic_description,
 )
 from llm_design_bench.types import CandidateBatch
 
@@ -54,6 +56,7 @@ def make_synthetic_task_spec(
                 task_name=task.name,
                 objective_name=task.name,
                 source=task.spec.source,
+                description=synthetic_description(task.spec),
                 extra={
                     "logged_samples": logged_samples,
                     "utility_transform": "negative_objective",
@@ -139,6 +142,7 @@ def make_data_recipes_task_spec(
             task_name=task_id,
             objective_name=visible_task.metric.name,
             source="data-recipes",
+            description=data_recipes_description(visible_task.metric),
             extra={
                 "setting": setting,
                 "logged_model_scale": logged_model_scale,

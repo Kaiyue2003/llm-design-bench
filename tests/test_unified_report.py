@@ -14,7 +14,7 @@ from llm_design_bench.evaluation import (
     run_benchmark_suite,
     write_unified_report,
 )
-from llm_design_bench.problem import OfflineProblem, ProblemMetadata
+from llm_design_bench.problem import OfflineProblem, ProblemMetadata, TaskDescription
 from llm_design_bench.spaces import SimplexSpace
 from llm_design_bench.types import CandidateBatch
 
@@ -70,7 +70,16 @@ def _task_spec(
             train_utility=torch.tensor(utility, dtype=torch.float32),
             target_context=torch.tensor([1000.0, 19_500.0]),
             design_space=SimplexSpace(3),
-            metadata=ProblemMetadata(task_name=task_id, objective_name="toy_loss"),
+            metadata=ProblemMetadata(
+                task_name=task_id,
+                objective_name="toy_loss",
+                description=TaskDescription(
+                    summary="Toy mixture task.",
+                    design_variables=("Share A.", "Share B.", "Share C."),
+                    context_variables=("Model size.", "Training steps."),
+                    utility="Negative toy loss.",
+                ),
+            ),
         )
         reference = np.concatenate([utility, np.array([-1.0, 0.0])])
         return BenchmarkTrial(
