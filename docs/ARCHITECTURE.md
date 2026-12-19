@@ -30,6 +30,12 @@ The data arrays in `OfflineProblem` are floating-point PyTorch tensors:
 | `train_utility` | `[N]` | maximization utility |
 | `target_context` | `[C]` | context at which final candidates are evaluated |
 
+`metadata.description` is a `TaskDescription`: a plain-language summary, one
+entry per design column and per context column, and the meaning of utility.
+Methods that read text, such as LLM optimizers, use it as task context.
+`OfflineProblem` checks the entry counts and `BenchmarkTrial` requires it, so
+every benchmarked task has one ([Adding a Task](ADDING_TASKS.md)).
+
 The data-mixture task uses simplex designs and the context
 `[model_scale_millions, training_steps]`. Synthetic functions use
 box-bounded designs and constant context. The same method API handles both.

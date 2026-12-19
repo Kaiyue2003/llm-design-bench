@@ -17,6 +17,8 @@ task and metric tests do not require those external assets.
 ## Changes
 
 - Keep optimizer inputs restricted to the logged dataset in offline mode.
+- Give every new task a `TaskDescription` with one entry per visible column and
+  nothing that leaks the optimum or hidden rows; see `docs/ADDING_TASKS.md`.
 - Report objective minimization tasks as maximization utilities using
   `utility = -objective`.
 - Add focused tests for behavior changes.

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import bayeso_benchmarks as bayeso
 import numpy as np
 
+from llm_design_bench.problem import TaskDescription
 from llm_design_bench.types import CandidateBatch
 
 
@@ -31,6 +32,27 @@ class SyntheticFunctionSpec:
     global_minimizer: np.ndarray
     global_minimum_value: float
     source: str = "local"
+
+
+def synthetic_description(spec: SyntheticFunctionSpec) -> TaskDescription:
+    """Never names the function: an LLM may know where a named function's optimum is."""
+    dimension = len(spec.bounds)
+    return TaskDescription(
+        summary=(
+            f"Find inputs that make an unknown deterministic function of {dimension} real "
+            "variables as small as possible. Each logged row is one input point and its "
+            "value. Candidates must lie inside the box bounds of the design space."
+        ),
+        design_variables=tuple(
+            f"Coordinate {index + 1} of the input point, a unitless real number."
+            for index in range(dimension)
+        ),
+        context_variables=(
+            "Unused placeholder, always 1.0.",
+            "Unused placeholder, always 1.0.",
+        ),
+        utility="Negative of the function value, so higher is better.",
+    )
 
 
 SYNTHETIC_CATEGORIES: dict[str, tuple[str, ...]] = {

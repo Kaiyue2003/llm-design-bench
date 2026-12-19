@@ -160,6 +160,7 @@ python -m twine check dist/*
 ```
 
 Read the [protocol](docs/BENCHMARK_PROTOCOL.md), [architecture](docs/ARCHITECTURE.md),
-[method integration guide](docs/ADDING_METHODS.md), and
+[method integration guide](docs/ADDING_METHODS.md),
+[task integration guide](docs/ADDING_TASKS.md), and
 [integration scope](docs/INTEGRATION.md). Contribution requirements are in
 [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

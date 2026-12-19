@@ -14,6 +14,7 @@ from types import ModuleType
 import numpy as np
 import pandas as pd
 
+from llm_design_bench.problem import TaskDescription
 from llm_design_bench.types import CandidateBatch
 
 
@@ -67,6 +68,43 @@ DOMAIN_ORDER = (
     "RedPajamaArXiv",
     "RedPajamaBook",
 )
+
+_DOMAIN_DESCRIPTIONS = {
+    "RedPajamaWikipedia": "Share of training data from Wikipedia articles.",
+    "RedPajamaStackExchange": "Share from StackExchange questions and answers.",
+    "RedPajamaGithub": "Share from GitHub source code.",
+    "RedPajamaArXiv": "Share from arXiv scientific papers.",
+    "RedPajamaBook": "Share from books.",
+}
+
+
+def data_recipes_description(metric: MetricSpec) -> TaskDescription:
+    """Task context for every data-recipes setting; only utility depends on the metric."""
+    if metric.maximize:
+        utility = (
+            f"Downstream accuracy ({metric.history_column}) at the target context; "
+            "higher is better."
+        )
+    else:
+        utility = (
+            f"Negative cross-entropy loss ({metric.history_column}) at the target context; "
+            "higher is better."
+        )
+    return TaskDescription(
+        summary=(
+            "Choose the pre-training data mixture for a language model, drawn from five "
+            "RedPajama subsets. Each logged row is one training run: the mixture it used, "
+            "the model size and number of training steps it ran at, and the utility it "
+            "reached. The five shares are non-negative and sum to 1. Final candidates are "
+            "scored at the target context."
+        ),
+        design_variables=tuple(_DOMAIN_DESCRIPTIONS[domain] for domain in DOMAIN_ORDER),
+        context_variables=(
+            "Model size of the run, in millions of parameters.",
+            "Number of training steps of the run.",
+        ),
+        utility=utility,
+    )
 
 
 class DataRecipesTask:
