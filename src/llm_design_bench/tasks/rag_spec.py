@@ -37,6 +37,15 @@ GENERATION = {
     "seed": 0,
     "passage_max_tokens": 300,  # counted with the generator tokenizer
     "answer_postprocess": "first line, stripped",
+    "hyde_max_new_tokens": 128,
+}
+HYDE_PROMPT = "Write a short Wikipedia-style passage that answers the question.\nQuestion: {question}\nPassage:"
+# Retrieval encoders run only when the cache is built; participants receive the cached scores.
+ENCODING = {
+    "passage_format": "{title}: {text}",  # input to BM25, all encoders and the reranker
+    "max_length": 512,
+    "dense_s_query_prefix": "Represent this sentence for searching relevant passages: ",
+    "dense_l_query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
 }
 SYSTEM_PROMPT = (
     "Answer the question using the passages below. Reply with a short answer "
