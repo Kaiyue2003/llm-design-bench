@@ -1,7 +1,8 @@
-"""Single-fidelity LoRAHub tasks. Optimizers only need the visible archive."""
+"""Single-fidelity LoRAHub tasks backed by the bundled log or a frozen visible split."""
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,9 @@ BOUND = 0.2
 TOTAL = 10_000
 VISIBLE = 4_000
 QUESTIONS = 250
+TIE_SEED = 43
+BUNDLED_LOG = Path(__file__).with_name("lorahub_10k.npz")
+BUNDLED_SHA256 = "07c7312ca8779dad4f0586ecc04087d18947693f22953a1c631ac7f3484d3fa2"
 Oracle = Callable[[str, np.ndarray], np.ndarray]
 
 
@@ -78,8 +82,36 @@ def validate_weights(weights: np.ndarray) -> None:
         raise ValueError(f"Expected finite {DIMENSION}-dimensional weights in [{-BOUND}, {BOUND}]")
 
 
+def bottom40(raw: np.ndarray) -> tuple[np.ndarray, dict]:
+    """Keep exactly 4,000 rows, sampling boundary ties independently of method seeds."""
+    validate_accuracy(raw, TOTAL)
+    cutoff = np.partition(raw, VISIBLE - 1)[VISIBLE - 1]
+    below = np.flatnonzero(raw < cutoff)
+    tied = np.flatnonzero(raw == cutoff)
+    if not len(below) or cutoff >= raw.max():
+        raise ValueError("Need variable visible utility and hidden higher scores")
+    count = VISIBLE - len(below)
+    rng = np.random.Generator(np.random.PCG64(TIE_SEED))
+    ids = np.sort(np.concatenate((below, rng.choice(tied, count, replace=False))))
+    return ids, {
+        "cutoff": float(cutoff),
+        "ties": len(tied),
+        "selected_ties": count,
+        "minimum": float(raw.min()),
+        "maximum": float(raw.max()),
+    }
+
+
+def open_bundled_log() -> np.lib.npyio.NpzFile:
+    """Verify the original row alignment and scores before opening the NumPy archive."""
+    with BUNDLED_LOG.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != BUNDLED_SHA256:
+            raise ValueError("Bundled LoRAHub log checksum mismatch")
+    return np.load(BUNDLED_LOG, allow_pickle=False)
+
+
 class LoRAHubTask:
-    """Load only the visible archive until evaluator-side prediction is requested."""
+    """Expose only the task-specific Bottom 40% through logged_x and logged_y."""
 
     category = "bbh"
     category_display_name = "BIG-Bench Hard"
@@ -88,7 +120,9 @@ class LoRAHubTask:
     target_model_scale = 1.0
     target_training_steps = 1.0
 
-    def __init__(self, task: str, *, data_root: str | Path, oracle: Oracle | None = None):
+    def __init__(
+        self, task: str, *, data_root: str | Path | None = None, oracle: Oracle | None = None
+    ):
         if task not in TASKS:
             raise ValueError(f"Unknown LoRAHub task: {task}")
         self.task = task
@@ -98,13 +132,23 @@ class LoRAHubTask:
         self.metric = MetricSpec("exact_match_accuracy", self.spec.score_column, True)
         self.design_bounds = np.tile([-BOUND, BOUND], (DIMENSION, 1))
         self._oracle = oracle
-        self.root = Path(data_root).expanduser().resolve()
-        with np.load(self.root / "visible" / f"{task}.npz", allow_pickle=False) as data:
-            designs = data["designs"]
-            if data["task"].item() != task or designs.shape != (VISIBLE, DIMENSION):
-                raise ValueError("Wrong LoRAHub task or design shape")
-            self._logged_x = self.at_target_fidelity(designs)
-            self._logged_y = data["utility"]
+        self.root = Path(data_root).expanduser().resolve() if data_root is not None else None
+        if self.root is None:
+            with open_bundled_log() as log:
+                raw = log[self.spec.score_column]
+                ids, _ = bottom40(raw)
+                # Advanced indexing copies selected designs, releasing the full log.
+                designs = log["designs"][ids]
+                utility = normalize_accuracy(raw[ids], raw)
+        else:
+            with np.load(self.root / "visible" / f"{task}.npz", allow_pickle=False) as data:
+                if data["task"].item() != task:
+                    raise ValueError("Wrong LoRAHub task")
+                designs, utility = data["designs"], data["utility"]
+        if designs.shape != (VISIBLE, DIMENSION):
+            raise ValueError("Wrong LoRAHub design shape")
+        self._logged_x = self.at_target_fidelity(designs)
+        self._logged_y = utility
         y = self.logged_y
         if y.shape != (VISIBLE,) or not np.isfinite(y).all() or y.min() != 0 or not 0 < y.max() < 1:
             raise ValueError("Invalid normalized Bottom 40% utility")
@@ -146,7 +190,12 @@ class LoRAHubTask:
         return raw
 
     def reference(self) -> np.ndarray:
-        raw = np.load(self.root / "evaluator" / f"{self.task}.npy", allow_pickle=False)
+        """Evaluator-only raw scores. Never included in OfflineProblem."""
+        if self.root is None:
+            with open_bundled_log() as log:
+                raw = log[self.spec.score_column]
+        else:
+            raw = np.load(self.root / "evaluator" / f"{self.task}.npy", allow_pickle=False)
         validate_accuracy(raw, TOTAL)
         if raw.min() == raw.max():
             raise ValueError("Degenerate LoRAHub reference")

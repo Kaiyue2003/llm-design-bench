@@ -73,7 +73,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-llm_design_bench = ["py.typed", "tasks/lorahub_assets.json"]
+llm_design_bench = ["py.typed", "tasks/lorahub_assets.json", "tasks/lorahub_10k.npz"]
 
 [dependency-groups]
 dev = [

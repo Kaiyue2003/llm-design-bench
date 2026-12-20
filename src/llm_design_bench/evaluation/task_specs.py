@@ -7,7 +7,7 @@ import torch
 
 from llm_design_bench.evaluation.data_manifest import stratified_percentile_mask
 from llm_design_bench.evaluation.logged_data import LoggedDatasetView
-from llm_design_bench.evaluation.lorahub_manifest import bottom40, verify_lorahub
+from llm_design_bench.evaluation.lorahub_manifest import verify_lorahub
 from llm_design_bench.evaluation.unified_report import (
     BenchmarkTaskSpec,
     BenchmarkTrial,
@@ -18,7 +18,13 @@ from llm_design_bench.tasks.data_recipes import (
     MODEL_SCALE_LABELS,
     DataRecipesTask,
 )
-from llm_design_bench.tasks.lorahub import LoRAHubTask, Oracle, normalize_accuracy
+from llm_design_bench.tasks.lorahub import (
+    BUNDLED_SHA256,
+    LoRAHubTask,
+    Oracle,
+    bottom40,
+    normalize_accuracy,
+)
 from llm_design_bench.tasks.synthetic_functions import (
     CATEGORY_DISPLAY_NAMES,
     SYNTHETIC_FUNCTIONS,
@@ -197,11 +203,11 @@ class _AccuracyEvaluator:
 
 
 def make_lorahub_task_spec(
-    task: str, *, data_root: str | Path, oracle: Oracle
+    task: str, *, data_root: str | Path | None = None, oracle: Oracle
 ) -> BenchmarkTaskSpec:
     """Use a frozen, seed-independent visible split and a raw-accuracy oracle."""
-    root = Path(data_root).expanduser().resolve()
-    identity = verify_lorahub(root)
+    root = Path(data_root).expanduser().resolve() if data_root is not None else None
+    identity = BUNDLED_SHA256 if root is None else verify_lorahub(root)
     adapter = LoRAHubTask(task, data_root=root, oracle=oracle)
     raw = adapter.reference()
     ids, stats = bottom40(raw)

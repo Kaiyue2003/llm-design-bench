@@ -16,37 +16,19 @@ from llm_design_bench.evaluation.run_artifacts import (
 )
 from llm_design_bench.tasks.lorahub import (
     BOUND,
+    BUNDLED_SHA256,
     DIMENSION,
     LORAHUB_TASKS,
     TASKS,
+    TIE_SEED,
     TOTAL,
-    VISIBLE,
+    bottom40,
     normalize_accuracy,
-    validate_accuracy,
+    open_bundled_log,
     validate_weights,
 )
 
-TIE_SEED = 43
 PROTOCOL = "lorahub_bbh_bottom40_v1"
-
-
-def bottom40(raw: np.ndarray) -> tuple[np.ndarray, dict]:
-    validate_accuracy(raw, TOTAL)
-    cutoff = np.partition(raw, VISIBLE - 1)[VISIBLE - 1]
-    below = np.flatnonzero(raw < cutoff)
-    tied = np.flatnonzero(raw == cutoff)
-    if not len(below) or cutoff >= raw.max():
-        raise ValueError("Need variable visible utility and hidden higher scores")
-    count = VISIBLE - len(below)
-    rng = np.random.Generator(np.random.PCG64(TIE_SEED))
-    ids = np.sort(np.concatenate((below, rng.choice(tied, count, replace=False))))
-    return ids, {
-        "cutoff": float(cutoff),
-        "ties": len(tied),
-        "selected_ties": count,
-        "minimum": float(raw.min()),
-        "maximum": float(raw.max()),
-    }
 
 
 def _identity(manifest: dict) -> str:
@@ -139,9 +121,26 @@ def read_lorahub_scores(path: Path, source: dict) -> dict[str, np.ndarray]:
     }
 
 
-def prepare_lorahub_manifest(source: Path, output: Path, *, scores: Path | None = None) -> str:
+def prepare_lorahub_manifest(
+    source: Path | None, output: Path, *, scores: Path | None = None
+) -> str:
     """Import a complete uniform design without loading any model weights."""
     from llm_design_bench.tasks.lorahub_assets import LOCK
+
+    if source is None:
+        if scores is not None:
+            raise ValueError("--scores requires an explicit --source")
+        with open_bundled_log() as log:
+            return freeze_lorahub(
+                output,
+                log["designs"],
+                {name: log[spec.score_column] for name, spec in LORAHUB_TASKS.items()},
+                source={
+                    "archive_sha256": BUNDLED_SHA256,
+                    "adapters_sha256": LOCK["adapter_files_sha256"],
+                    "base": LOCK["base"],
+                },
+            )
 
     manifest = json.loads((source / "dataset_manifest.json").read_bytes())
     x = source / "X.npy"

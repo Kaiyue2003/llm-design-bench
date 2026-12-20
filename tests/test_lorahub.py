@@ -223,3 +223,62 @@ def test_plan_selection_and_frozen_data(bundle, tmp_path):
             run_frozen_experiment(
                 bundle, plan, bbh=tmp_path, results_dir=tmp_path, phase="pilot", seeds=seeds
             )
+
+
+@pytest.mark.parametrize(
+    "name,maximum,cutoff,tie_count",
+    [("date", 0.464, 0.208, 97), ("color", 0.456, 0.364, 32)],
+)
+def test_bundled_offline_problem(name, maximum, cutoff, tie_count):
+    from llm_design_bench import OfflineTensorDataset
+    from llm_design_bench.tasks.lorahub import BUNDLED_LOG
+
+    with np.load(BUNDLED_LOG, allow_pickle=False) as log:
+        assert set(log.files) == {"designs", "date_accuracy", "color_accuracy"}
+        x, raw = log["designs"], log[f"{name}_accuracy"]
+    assert x.shape == (10000, 196) and raw.shape == (10000,)
+    assert x.dtype == raw.dtype == np.float64
+    assert raw.min() == 0 and raw.max() == maximum
+    # Compute the expected row selection independently from the task loader.
+    ties = np.flatnonzero(raw == cutoff)
+    selected = np.random.default_rng(43).choice(ties, tie_count, replace=False)
+    ids = np.sort(np.concatenate([np.flatnonzero(raw < cutoff), selected]))
+    assert len(ids) == 4000
+
+    def no_oracle(*args):
+        pytest.fail("offline training accessed the oracle")
+
+    problem = OfflineProblem.from_task(make(f"lorahub-{name}"), dtype=torch.float64)
+    dataset = OfflineTensorDataset.from_problem(problem)
+    assert len(dataset) == 4000 and dataset.designs.shape == (4000, 196)
+    np.testing.assert_array_equal(dataset.designs.numpy(), x[ids])
+    np.testing.assert_array_equal(dataset.utility.numpy(), raw[ids] / maximum)
+    assert dataset.utility.max().item() == pytest.approx(cutoff / maximum)
+    trial = make_lorahub_task_spec(name, oracle=no_oracle).trial_factory(0)
+    np.testing.assert_array_equal(trial.reference_utility, raw)
+    assert trial.d_best_utility == cutoff
+    assert torch.equal(trial.problem.train_designs, problem.train_designs)
+    assert torch.equal(trial.problem.train_utility, problem.train_utility)
+
+
+def test_prepare_bundled_matches_default_tasks(tmp_path):
+    output = tmp_path / "bundle"
+    result = CliRunner().invoke(app, ["lorahub", "prepare", "--output", str(output)])
+    assert result.exit_code == 0, result.exception
+    verify_lorahub(output)
+    for name in ("lorahub-date", "lorahub-color"):
+        default = make(name)
+        frozen = make(name, data_root=output)
+        np.testing.assert_array_equal(default.logged_x.mixtures, frozen.logged_x.mixtures)
+        np.testing.assert_array_equal(default.logged_y, frozen.logged_y)
+        np.testing.assert_array_equal(default.reference(), frozen.reference())
+
+
+def test_bundled_log_rejects_corruption(tmp_path, monkeypatch):
+    from llm_design_bench.tasks import lorahub
+
+    path = tmp_path / "corrupted.npz"
+    path.write_bytes(b"wrong")
+    monkeypatch.setattr(lorahub, "BUNDLED_LOG", path)
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        make("lorahub-date")

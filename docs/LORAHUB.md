@@ -21,40 +21,56 @@ full log **for that task**. A better candidate can score above 1. The
 report's `raw_max_utility` stays in accuracy units and `refnorm_max_score`
 is the primary score. The runner records both scales for D(best) too.
 
-## Prepare the data
+## Offline training
 
-Start with a completed external 10,000-point log. The benchmark imports the
-designs and scores without running any model. Install the base package for
-preparation and training. For evaluation, install CUDA-enabled PyTorch and
-the optional LoRAHub dependencies with `python -m pip install -e ".[lorahub]"`.
-The reference environment used Python 3.11 and PyTorch 2.6 with CUDA 12.4.
+The base installation includes [lorahub_10k.npz](../src/llm_design_bench/tasks/lorahub_10k.npz).
+It contains three float64 arrays in the original point order. Row `i` of
+`designs` (10,000 × 196) corresponds to entry `i` of both `date_accuracy`
+and `color_accuracy` (10,000 each). The uniform designs use PCG64 seed 42.
+The scores are the raw measurements from the H100 run above.
 
-```bash
-python -m pip install -e .
-llm-design-bench lorahub prepare --source /path/to/source \
-  --scores /path/to/scores.csv \
-  --output results/lorahub/bottom40
-```
-
-The source directory contains `X.npy` and `dataset_manifest.json`. The CSV
-must have `point_id` 0 through 9999 in order and raw `date_accuracy` and
-`color_accuracy` columns. Omit `--scores` for the original completed dataset
-directory with `scores.npy` and `complete.json`. Use a new output directory.
-For NumPy input, the loader locates each BBH column by its full task name
-in the dataset manifest. Other score columns are ignored.
-
-Distribute only the relevant `visible/date.npz` or `visible/color.npz` to
-each optimizer. Keep the source files and `evaluator/` private. The latter
-contains row IDs, tie statistics, raw reference vectors and hashes. On an
-optimizer machine, keep the same `visible/` subdirectory layout.
+Use the standard task and problem APIs without a data path or an oracle.
+Each problem contains exactly 4,000 rows. Pass only the problem to the method.
 
 ```python
-from llm_design_bench import OfflineProblem, make
+from llm_design_bench import OfflineProblem, OfflineTensorDataset, make
 
-task = make("lorahub-date", data_root="results/lorahub/bottom40")
-problem = OfflineProblem.from_task(task)
-assert problem.train_designs.shape == (4000, 196)
+date = OfflineProblem.from_task(make("lorahub-date"))
+color = OfflineProblem.from_task(make("lorahub-color"))
+for problem in (date, color):
+    assert problem.train_designs.shape == (4000, 196)
+    assert problem.train_utility.shape == (4000,)
+
+# Optional PyTorch dataset for a custom training loop.
+dataset = OfflineTensorDataset.from_problem(date)
 ```
+
+The data-mixture percentile mask keeps all cutoff ties. Applied to these
+single-fidelity logs it would include 4,363 Date rows and 4,338 Color rows.
+Both the task loader and the frozen workflow use the exact-count rule above.
+
+## Prepare a frozen bundle
+
+For the CLI workflow, export the same split to a new directory. This step
+uses the packaged archive and requires no model downloads.
+
+```bash
+llm-design-bench lorahub prepare --output results/lorahub/bottom40
+```
+
+The `visible/` directory contains one optimizer file per task. Pass
+`data_root="results/lorahub/bottom40"` to `make` to read the corresponding
+visible file directly. The `evaluator/` directory holds the full reference
+scores, row IDs, tie statistics and checksums. The full archive is available
+to anyone with the package. For filesystem isolation, give the optimizer
+only its visible file and an environment without the full archive.
+
+To import a different completed run, supply `--source /path/to/source`
+with `X.npy`, `dataset_manifest.json`, `scores.npy` and `complete.json`.
+Alternatively, add `--scores /path/to/scores.csv` to use CSV scores instead
+of the score matrix and completion record. CSV rows must have `point_id`
+0 through 9999 in order and raw `date_accuracy` and `color_accuracy` columns.
+NumPy columns are located by their full BBH names in the source manifest.
 
 ## Freeze, pilot and run
 
@@ -95,6 +111,10 @@ change, freeze a new plan and run its seed-0 pilot in a fresh results directory
 before starting formal runs. An unchanged data bundle can be reused.
 
 ## Oracle
+
+For evaluation install CUDA-enabled PyTorch and the optional dependencies
+with `python -m pip install -e ".[lorahub]"`. The reference environment
+used Python 3.11 and PyTorch 2.6 with CUDA 12.4.
 
 The CLI supports CUDA inference on A100, H100 and other compatible GPUs.
 It records the oracle GPU model in each run's provenance. The reference

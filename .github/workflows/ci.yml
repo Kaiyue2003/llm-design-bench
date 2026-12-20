@@ -70,6 +70,13 @@ jobs:
           "$RUNNER_TEMP/wheel-env/bin/python" -m pip check
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/wheel-env/bin/python" -I -m llm_design_bench methods
+          "$RUNNER_TEMP/wheel-env/bin/python" -I - <<'PY'
+          from llm_design_bench import OfflineProblem, make
+          for task in ("lorahub-date", "lorahub-color"):
+              problem = OfflineProblem.from_task(make(task))
+              assert problem.train_designs.shape == (4000, 196)
+              assert problem.train_utility.shape == (4000,)
+          PY
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench" --help
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench-llmdm" --help
           "$RUNNER_TEMP/wheel-env/bin/llm-design-bench-report" --help

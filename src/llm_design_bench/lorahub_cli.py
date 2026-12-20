@@ -23,11 +23,11 @@ app = typer.Typer(no_args_is_help=True, help="LoRAHub Date and Color offline opt
 
 @app.command()
 def prepare(
-    source: Annotated[Path, typer.Option(exists=True, file_okay=False)],
     output: Annotated[Path, typer.Option()],
+    source: Annotated[Path | None, typer.Option(exists=True, file_okay=False)] = None,
     scores: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
 ) -> None:
-    """Freeze 4,000 rows per task from the uniform design and raw accuracies."""
+    """Freeze 4,000 rows per task from the bundled log or an external source."""
     identity = prepare_lorahub_manifest(source, output, scores=scores)
     typer.echo(f"Frozen data {identity} in {output}")
 

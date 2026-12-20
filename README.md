@@ -8,8 +8,10 @@ workflow does not pre-train new LLMs. Every task exposes maximization utility:
 for cross-entropy, `utility = -loss`.
 
 [LoRAHub Date and Color](docs/LORAHUB.md) use the same offline method API
-and result reports. Run `llm-design-bench lorahub --help` for the 196-dimensional
-box tasks with full-reference normalization and FLAN-T5 scoring.
+and result reports. The package includes 10,000 measured designs.
+`OfflineProblem.from_task(make("lorahub-date"))` and
+`OfflineProblem.from_task(make("lorahub-color"))` each select the lowest
+4,000 scores for that task. Offline training requires no model downloads.
 
 ## One formal workflow
 
