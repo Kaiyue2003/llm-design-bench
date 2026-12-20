@@ -22,6 +22,10 @@ python -m experiments.lorahub.assets --bbh results/jobs/lorahub-bbh
 python -m experiments.lorahub.jobs --root results/jobs
 ```
 
+To generate an A100 request, add `--gpu-type a100`. H100 requests keep an
+explicit runtime GPU check, while A100 requests use the same evaluator without
+that H100-only guard.
+
 Check that jobs MCP `list_data` can access storage. Pass each entry of
 `results/jobs/upload_to_data.json` to `upload_to_data` on this machine,
 waiting for each unpack to finish before uploading the next part. Skip
