@@ -107,7 +107,8 @@ def test_tampering_is_detected(bundle, tmp_path):
         verify_lorahub(root)
 
 
-def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch):
+@pytest.mark.parametrize("gpu", ["NVIDIA A100-SXM4-80GB", "NVIDIA H100 80GB HBM3"])
+def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
     from experiments.lorahub import oracle
 
     calls = []
@@ -119,7 +120,7 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch):
         return np.full(len(weights), 0.76)
 
     monkeypatch.setattr(oracle, "BBHOracle", lambda *a, **kw: score)
-    monkeypatch.setattr(torch.cuda, "get_device_name", lambda *_: "H100")
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda *_: gpu)
     methods = tmp_path / "methods.json"
     methods.write_text('[{"method_id":"random_search","kwargs":{}}]')
     plan = tmp_path / "plan.json"
@@ -156,6 +157,7 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch):
     assert calls == ["date", "color", "date"]
     for path in pilot.rglob("evaluation.npz"):
         _, row = verify_successful_attempt(path.parent)
+        assert json.loads(row["provenance_json"])["oracle_gpu"] == gpu
         is_date = row["task_id"] == "lorahub_date"
         assert row["d_best_utility"] == pytest.approx(0.16 if is_date else 0.32)
         assert row["refnorm_d_best_score"] == pytest.approx(1 / 3)

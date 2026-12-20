@@ -159,7 +159,7 @@ def run(
     resume: bool = False,
     infrastructure_retry_reason: str | None = None,
 ) -> None:
-    """Run a seed-0 pilot or formal seeds 38–45 with real H100 inference."""
+    """Run a seed-0 pilot or formal seeds 38–45 with real CUDA inference."""
     from experiments.lorahub.oracle import BBHOracle
 
     frozen = json.loads(plan.read_bytes())
@@ -183,12 +183,9 @@ def run(
     ]
     if run_id and len(methods) != len(run_id):
         raise typer.BadParameter("Choose unique run IDs from the plan")
-    if (
-        torch.device(oracle_device).type != "cuda"
-        or not torch.cuda.is_available()
-        or "H100" not in torch.cuda.get_device_name(oracle_device)
-    ):
-        raise RuntimeError("Pilot and formal scoring require the H100 reference configuration")
+    if torch.device(oracle_device).type != "cuda" or not torch.cuda.is_available():
+        raise RuntimeError("Pilot and formal scoring require a CUDA oracle device")
+    oracle_gpu = torch.cuda.get_device_name(oracle_device)
     oracle = BBHOracle(bbh, adapter_root=adapter_root, device=oracle_device)
     tasks = [make_lorahub_task_spec(name, data_root=data_bundle, oracle=oracle) for name in names]
     if phase == "formal":
@@ -212,6 +209,7 @@ def run(
                 "plan_id": frozen["plan_id"],
                 "data_manifest_id": frozen["data_manifest_id"],
                 "oracle_device": oracle_device,
+                "oracle_gpu": oracle_gpu,
             },
         ),
         metadata={"protocol_id": PROTOCOL, "frozen_plan": frozen},

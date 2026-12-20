@@ -81,8 +81,12 @@ submission each consume one evaluation.
 
 ## Oracle
 
-The CLI uses the H100 reference configuration with BF16, 250 examples per
-batch, a 512-token input limit and greedy generation of up to eight tokens.
+The CLI supports CUDA inference on A100, H100 and other compatible GPUs.
+It records the oracle GPU model in each run's provenance. The reference
+accuracies and normalization bounds come from the original H100 log.
+Decoded answers can vary across devices. Both pilot and formal runs use BF16,
+250 examples per batch, a 512-token input limit and greedy generation of up
+to eight tokens.
 The base model and 196 adapters come from the pinned local Hugging Face
 cache. Use `--adapter-root` to point to the staged `lorahub-part-*`
 directories instead. The oracle validates adapter contents and BBH checksums,
