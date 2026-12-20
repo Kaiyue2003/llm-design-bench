@@ -23,13 +23,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install package and development tools
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev]" -r experiments/lorahub/requirements.txt
       - name: Run tests
         run: python -m pytest -q
       - name: Check command-line entry points
         run: |
           llm-design-bench --help
           llm-design-bench methods
+          llm-design-bench lorahub --help
           llm-design-bench memory --help
           llm-design-bench memory methods
           llm-design-bench-llmdm --help

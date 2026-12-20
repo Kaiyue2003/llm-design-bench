@@ -1,0 +1,169 @@
+"""The shared optimizer boundary and reports use different accuracy units."""
+
+import json
+
+import numpy as np
+import pytest
+import torch
+from typer.testing import CliRunner
+
+from llm_design_bench import BoxSpace, OfflineProblem, make
+from llm_design_bench.evaluation import make_lorahub_task_spec
+from llm_design_bench.evaluation.lorahub import bottom40, freeze_lorahub, verify_lorahub
+from llm_design_bench.evaluation.run_artifacts import verify_successful_attempt
+from llm_design_bench.llmdm_cli import app
+from llm_design_bench.lorahub_cli import _read_scores
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory):
+    root = tmp_path_factory.mktemp("bbh") / "bundle"
+    x = np.random.default_rng(123).uniform(-0.2, 0.2, (10000, 196))
+    # Nonzero minima, different extrema, and a tie spanning row 4,000.
+    date = np.repeat([0.04, 0.12, 0.16, 0.4], [1000, 2700, 600, 5700])
+    color = date[::-1] * 2
+    freeze_lorahub(root, x, {"date": date, "color": color}, source={})
+    return root
+
+
+@pytest.mark.parametrize("name", ["date", "color"])
+def test_visible_and_reference(bundle, name):
+    task = make(f"lorahub-{name}", data_root=bundle)
+    with np.load(bundle / "visible" / f"{name}.npz") as f:
+        assert set(f.files) == {"task", "designs", "utility"}
+    problem = OfflineProblem.from_task(task)
+    assert isinstance(problem.design_space, BoxSpace)
+    assert problem.train_designs.shape == (4000, 196)
+    assert problem.train_utility.max().item() == pytest.approx(1 / 3)
+    ids, stats = bottom40(task.reference())
+    assert stats["selected_ties"] == 300
+    assert len(set(ids)) == 4000
+    ties = np.flatnonzero(task.reference() == stats["cutoff"])
+    expected = np.random.Generator(np.random.PCG64(43)).choice(ties, 300, replace=False)
+    np.testing.assert_array_equal(np.intersect1d(ids, ties), np.sort(expected))
+    with pytest.raises(RuntimeError, match="BBHOracle"):
+        task.predict(task.logged_x)
+    for bad in (np.nan, np.inf, 0.21, -0.201):
+        with pytest.raises(ValueError):
+            task.at_target_fidelity(np.full((1, 196), bad))
+    with pytest.raises(ValueError):
+        task.at_target_fidelity(np.zeros((1, 195)))
+
+
+def test_predict_repeats_and_extrapolates(bundle):
+    calls = []
+
+    def oracle(name, x):
+        calls.append((name, x))
+        return np.array([0.76, 0.76])
+
+    task = make("lorahub-date", data_root=bundle, oracle=oracle)
+    batch = task.at_target_fidelity(np.repeat(task.logged_x.mixtures[:1], 2, axis=0))
+    np.testing.assert_allclose(task.predict(batch), [2, 2])
+    assert len(calls) == 1 and calls[0][1].shape == (2, 196)
+    trial = make_lorahub_task_spec("date", data_root=bundle, oracle=oracle).trial_factory(38)
+    assert trial.reference_utility.shape == (10000,)
+    assert trial.d_best_utility == 0.16
+    assert trial.problem.metadata.extra == {"training_utility_transform": "reference_minmax"}
+    assert trial.dataset_seed is None and trial.split_seed is None
+    assert len(calls) == 1
+
+
+def test_bad_reference_and_csv(tmp_path):
+    for value in (np.nan, 0.123, 1.4, 0.2):
+        with pytest.raises(ValueError):
+            bottom40(np.full(10000, value))
+    path = tmp_path / "scores.csv"
+    path.write_text("point_id,date_accuracy,color_accuracy\n1,0.1,0.2\n")
+    with pytest.raises(ValueError, match="point_id"):
+        _read_scores(path, {})
+
+
+def test_completed_scores_require_matching_design(tmp_path):
+    from llm_design_bench.evaluation.run_artifacts import file_sha256
+
+    path = tmp_path / "scores.npy"
+    values = np.tile([0.2, 0.4, 0.6], (10000, 1))
+    np.save(path, values)
+    source = {"sha256": "design", "tasks": ["date", "color", "dialogsum"]}
+    complete = {"x_sha256": "design", "tasks": source["tasks"], "scores_sha256": file_sha256(path)}
+    (tmp_path / "complete.json").write_text(json.dumps(complete))
+    data = _read_scores(path, source)
+    assert set(data) == {"date", "color"}
+    np.testing.assert_array_equal(data["date"], values[:, 0])
+    np.testing.assert_array_equal(data["color"], values[:, 1])
+    with pytest.raises(ValueError, match="completed design"):
+        _read_scores(path, dict(source, sha256="other"))
+
+
+def test_tampering_is_detected(bundle, tmp_path):
+    import shutil
+
+    root = tmp_path / "copy"
+    shutil.copytree(bundle, root)
+    with (root / "visible/date.npz").open("ab") as stream:
+        stream.write(b"changed")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        verify_lorahub(root)
+
+
+def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch):
+    from experiments.lorahub import oracle
+
+    calls = []
+
+    def score(name, weights):
+        assert weights.shape == (128, 196)
+        assert np.all(np.abs(weights) <= 0.2)
+        calls.append(name)
+        return np.full(len(weights), 0.76)
+
+    monkeypatch.setattr(oracle, "BBHOracle", lambda *a, **kw: score)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda *_: "H100")
+    methods = tmp_path / "methods.json"
+    methods.write_text('[{"method_id":"random_search","kwargs":{}}]')
+    plan = tmp_path / "plan.json"
+    runner = CliRunner()
+
+    def invoke(*args):
+        result = runner.invoke(app, ["lorahub", *map(str, args), "--data-bundle", str(bundle)])
+        if result.exception:
+            raise result.exception
+        assert result.exit_code == 0, result.output
+
+    invoke("freeze", "--methods-file", methods, "--experiment-id", "test", "--output", plan)
+    assert not calls
+    pilot = tmp_path / "pilot"
+    opts = ("run", "--plan", plan, "--bbh", tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(torch.cuda, "is_available", lambda: True)
+        patch.setattr(torch.cuda, "manual_seed_all", lambda *_: None)
+        invoke(*opts, "--phase", "pilot", "--results-dir", pilot)
+        assert calls == ["date", "color"]
+        invoke(
+            *opts,
+            "--phase",
+            "formal",
+            "--results-dir",
+            tmp_path / "formal",
+            "--pilot-results",
+            pilot,
+            "--seed",
+            38,
+            "--task",
+            "date",
+        )
+    assert calls == ["date", "color", "date"]
+    for path in pilot.rglob("evaluation.npz"):
+        _, row = verify_successful_attempt(path.parent)
+        is_date = row["task_id"] == "lorahub_date"
+        assert row["d_best_utility"] == pytest.approx(0.16 if is_date else 0.32)
+        assert row["refnorm_d_best_score"] == pytest.approx(1 / 3)
+        assert row["raw_max_utility"] == pytest.approx(0.76)
+        assert row["refnorm_max_score"] == pytest.approx(2 if is_date else 17 / 18)
+    assert len(list(pilot.rglob("evaluation.npz"))) == 2
+    data = json.loads(plan.read_bytes())
+    data["candidate_budget"] = 2
+    plan.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="plan"):
+        invoke(*opts, "--phase", "pilot", "--results-dir", pilot)

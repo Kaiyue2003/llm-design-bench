@@ -3,6 +3,7 @@ from typing import Any
 
 from llm_design_bench.tasks.base import Task
 from llm_design_bench.tasks.data_recipes import DataRecipesTask
+from llm_design_bench.tasks.lorahub import LoRAHubTask
 from llm_design_bench.tasks.synthetic_functions import (
     DEFAULT_SYNTHETIC_FUNCTIONS,
     SyntheticFunctionTask,
@@ -11,6 +12,8 @@ from llm_design_bench.tasks.synthetic_functions import (
 TaskFactory = Callable[..., Task]
 
 _TASKS: dict[str, TaskFactory] = {
+    "lorahub-date": lambda **kwargs: LoRAHubTask("date", **kwargs),
+    "lorahub-color": lambda **kwargs: LoRAHubTask("color", **kwargs),
     "data-recipes": DataRecipesTask,
     "data-recipes-stack-exchange": DataRecipesTask,
     "data-recipes-1b": lambda **kwargs: DataRecipesTask(

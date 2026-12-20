@@ -112,6 +112,11 @@ def _base_row(
         "candidate_novelty": float("nan"),
     }
     _update_scores(row, _empty_candidate_scores())
+    if problem.metadata.extra.get("training_utility_transform") == "reference_minmax":
+        # Persist D(best) in raw units, just like the evaluator's candidate utilities.
+        row["d_best_utility"] = reference_low + row["d_best_utility"] * (
+            reference_high - reference_low
+        )
     row["refnorm_d_best_score"] = reference_normalize(
         row["d_best_utility"],
         reference_low=reference_low,

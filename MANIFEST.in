@@ -8,6 +8,7 @@ include .python-version
 recursive-include docker *.sh
 recursive-include src/llm_design_bench py.typed
 recursive-include examples *.py
+include examples/lorahub_methods.json
 recursive-include docs *.md
 recursive-include docs *.json *.txt
 recursive-include reference_results *.csv *.json *.md *.png

@@ -10,7 +10,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from huggingface_hub import hf_hub_download, snapshot_download
 
 LOCK = json.loads(Path(__file__).with_name("assets.json").read_text())
 BBH = ("date_understanding", "reasoning_about_colored_objects")
@@ -86,6 +85,8 @@ def download_bbh(root):
 
 
 def snapshot(ref, *, dataset=False, offline=True):
+    from huggingface_hub import hf_hub_download, snapshot_download
+
     repo, revision = ref.split("@")
     kind = "dataset" if dataset else "model"
     if offline:
@@ -121,17 +122,26 @@ def stratify(rows, rng):
     return val, test, counts
 
 
+def bbh_examples(bbh, task):
+    if task not in BBH:
+        raise ValueError(f"Unknown BBH task: {task}")
+    path = bbh / f"{task}.json"
+    if digest(path) != LOCK["sha256"][path.name]:
+        raise ValueError(f"Source checksum mismatch: {path.name}")
+    rows = json.loads(path.read_bytes())["examples"]
+    if len(rows) != 250 or len({r["input"] for r in rows}) != 250:
+        raise ValueError(f"Unexpected BBH data for {task}")
+    return [(row["input"], row["target"]) for row in rows]
+
+
 def splits(bbh, dialog):
     for name, expected in LOCK["sha256"].items():
-        if digest((dialog if name.endswith(".csv") else bbh) / name) != expected:
+        if name.endswith(".csv") and digest(dialog / name) != expected:
             raise ValueError(f"Source checksum mismatch: {name}")
     ids, examples = {}, {}
     for task in BBH:
-        rows = json.loads((bbh / f"{task}.json").read_bytes())["examples"]
-        if len(rows) != 250 or len({r["input"] for r in rows}) != 250:
-            raise ValueError(f"Unexpected BBH data for {task}")
-        ids[task] = dict(val=list(range(len(rows))), test=[])
-        examples[task] = [(row["input"], row["target"]) for row in rows]
+        examples[task] = bbh_examples(bbh, task)
+        ids[task] = dict(val=list(range(len(examples[task]))), test=[])
 
     ids["dialogsum"] = {}
     with (dialog / "validation.csv").open(encoding="utf-8", newline="") as f:

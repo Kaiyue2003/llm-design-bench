@@ -143,6 +143,22 @@ def freeze_method_plan(
     An empty kwargs mapping explicitly selects that method's current defaults.
     The protocol does not impose one member's budgets on another's methods.
     """
+    entries = resolve_method_entries(methods, experiment_id=experiment_id)
+    payload: MethodPlanPayload = {
+        "schema_version": 1,
+        "experiment_id": experiment_id,
+        "data_manifest_id": bundle.manifest_id,
+        "shared_settings": shared_settings(),
+        "package_source": package_source_identity(),
+        "methods": entries,
+    }
+    return {**payload, "plan_id": _digest(payload)}
+
+
+def resolve_method_entries(
+    methods: Sequence[MethodRequest], *, experiment_id: str
+) -> list[MethodPlanEntry]:
+    """Expand and round-trip constructor defaults for both frozen protocols."""
     _validate_name(experiment_id, "experiment_id")
     if not methods:
         raise ValueError("select at least one method with explicit kwargs")
@@ -178,15 +194,7 @@ def freeze_method_plan(
         )
     if len({entry["run_id"] for entry in entries}) != len(entries):
         raise ValueError("method run_id values must be unique")
-    payload: MethodPlanPayload = {
-        "schema_version": 1,
-        "experiment_id": experiment_id,
-        "data_manifest_id": bundle.manifest_id,
-        "shared_settings": shared_settings(),
-        "package_source": package_source_identity(),
-        "methods": entries,
-    }
-    return {**payload, "plan_id": _digest(payload)}
+    return entries
 
 
 def save_method_plan(plan: Mapping[str, object], path: str | Path) -> Path:
@@ -248,9 +256,9 @@ def load_method_plan(path: str | Path, bundle: FrozenDataManifest) -> FrozenMeth
     return cast(FrozenMethodPlan, plan)
 
 
-def _require_pilots(
+def require_pilots(
     results_dir: str | Path | None,
-    plan: FrozenMethodPlan,
+    plan_id: str,
     tasks: Sequence[BenchmarkTaskSpec],
     specs: Sequence[MethodSpec],
 ) -> None:
@@ -284,7 +292,7 @@ def _require_pilots(
                     f"successful seed-0 pilot missing: {task.task_id}/{spec.run_id}"
                 )
             provenance = json.loads(rows.iloc[0]["provenance_json"])
-            if provenance.get("plan_id") != plan["plan_id"]:
+            if provenance.get("plan_id") != plan_id:
                 raise ValueError("pilot was run under a different frozen plan")
             root = Path(results_dir).resolve()
             relative = rows.iloc[0]["artifact_relative_dir"]
@@ -312,7 +320,7 @@ def _require_pilots(
                 )
             if json.loads(logical["method_config_json"]) != spec.kwargs:
                 raise ValueError("pilot method budget does not match the frozen plan")
-            if json.loads(logical["provenance_json"]).get("plan_id") != plan["plan_id"]:
+            if json.loads(logical["provenance_json"]).get("plan_id") != plan_id:
                 raise ValueError("pilot artifact belongs to a different frozen plan")
             if saved["status"] != "success":
                 raise ValueError(
@@ -376,7 +384,7 @@ def run_frozen_experiment(
         for scale in scales
     ]
     if phase == "formal":
-        _require_pilots(pilot_results, plan, tasks, specs)
+        require_pilots(pilot_results, plan["plan_id"], tasks, specs)
     provenance = {
         "protocol_id": PROTOCOL_ID,
         "plan_id": plan["plan_id"],

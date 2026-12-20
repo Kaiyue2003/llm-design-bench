@@ -1,3 +1,4 @@
+from llm_design_bench.evaluation.lorahub import make_lorahub_task_spec
 from llm_design_bench.evaluation.seed_runner import (
     DEFAULT_METHOD_SEEDS,
     RESULT_SCHEMA_VERSION,
@@ -37,6 +38,7 @@ __all__ = [
     "UnifiedBenchmarkResult",
     "aggregate_d_best",
     "make_data_recipes_task_spec",
+    "make_lorahub_task_spec",
     "make_synthetic_task_spec",
     "reference_normalize",
     "render_seed_summary_latex",

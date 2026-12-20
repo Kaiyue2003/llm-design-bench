@@ -63,10 +63,12 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "."]
+include = ["llm_design_bench*", "experiments.lorahub"]
 
 [tool.setuptools.package-data]
 llm_design_bench = ["py.typed"]
+"experiments.lorahub" = ["assets.json", "requirements.txt"]
 
 [dependency-groups]
 dev = [

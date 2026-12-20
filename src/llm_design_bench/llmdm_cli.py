@@ -21,10 +21,12 @@ from llm_design_bench.evaluation.llmdm_protocol import (
 )
 from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
 from llm_design_bench.memory_cli import app as memory_app
+from llm_design_bench.lorahub_cli import app as lorahub_app
 from llm_design_bench.optimizers.registry import get_method_metadata
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 app.add_typer(memory_app, name="memory")
+app.add_typer(lorahub_app, name="lorahub")
 
 
 @app.command()

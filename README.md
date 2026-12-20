@@ -7,6 +7,10 @@ are evaluated by the separate
 workflow does not pre-train new LLMs. Every task exposes maximization utility:
 for cross-entropy, `utility = -loss`.
 
+[LoRAHub Date and Color](docs/LORAHUB.md) use the same offline method API
+and result reports. Run `llm-design-bench lorahub --help` for the 196-dimensional
+box tasks with full-reference normalization and FLAN-T5 scoring.
+
 ## One formal workflow
 
 `llm-design-bench` is the default frozen LLM-DM entry point.
