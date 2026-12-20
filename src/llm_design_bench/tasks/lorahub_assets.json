@@ -1,13 +1,10 @@
 {
   "pool_source": "https://github.com/sail-sg/lorahub/blob/df73afe5f38d9ff0fd1cd43774be51c79c581cc3/lorahub/constant.py",
   "base": "google/flan-t5-large@0613663d0d48ea86ba8cb3d7a44f0f65dc596a2a",
-  "dialogsum": "knkarthick/dialogsum@a968e7aee0602e257935f1321a02e4287f7d5848",
   "bbh_url": "https://raw.githubusercontent.com/suzgunmirac/BIG-Bench-Hard/9ee07bd481feebf959a6b59d61ea57bdcf30964d/bbh/",
   "sha256": {
     "date_understanding.json": "0148d4ac5fca05b2f82373e5fef7208e15363b9c6079493034d77b3dab496bf5",
-    "reasoning_about_colored_objects.json": "0a8850cf95166020fce7a78244026ceedd7ea839302471512b4f8744e85a6a49",
-    "validation.csv": "4274d2ce7938876517c0be99884043a56082ece98f528ba8e84593041b8f4890",
-    "test.csv": "e76d1299c28cb1b21def1c9b2b2caee9ee385609d06b9f1dd800634db39c45a4"
+    "reasoning_about_colored_objects.json": "0a8850cf95166020fce7a78244026ceedd7ea839302471512b4f8744e85a6a49"
   },
   "adapter_files_sha256": "f7a7230a6f33df14cdfc6149c163f87e1070ec488f3eba773f1e0b75fd1c2008",
   "adapters": [

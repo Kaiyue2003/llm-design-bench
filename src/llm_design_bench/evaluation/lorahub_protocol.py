@@ -41,19 +41,15 @@ def freeze_method_plan(
     data_bundle: Path, methods: Sequence[MethodRequest], *, experiment_id: str
 ) -> FrozenLoRAHubPlan:
     """Expand method defaults and bind the evaluator and data to this plan."""
-    from experiments import lorahub
+    from llm_design_bench.tasks.lorahub_assets import ASSET_FILE
 
-    # The task adapter and oracle are covered by package_source_identity.
-    folder = Path(lorahub.__file__).parent
     entries = resolve_method_entries(methods, experiment_id=experiment_id)
     for entry in entries:
         if not get_method_capabilities(entry["method_id"]).supports_box:
             raise ValueError(f"{entry['method_id']} does not support LoRAHub box designs")
-    files = ["assets.py", "assets.json", "evaluator.py", "requirements.txt"]
-    evaluator = {
-        name: hashlib.sha256((folder / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        for name in files
-    }
+    # Python sources are covered by package_source_identity. Pin non-code assets too.
+    assets = ASSET_FILE.read_bytes().replace(b"\r\n", b"\n")
+    evaluator = {ASSET_FILE.name: hashlib.sha256(assets).hexdigest()}
     plan: LoRAHubPlanPayload = {
         "protocol_id": PROTOCOL,
         "experiment_id": experiment_id,

@@ -39,7 +39,8 @@ context. All three suites use the same method API.
 
 - `tasks/lorahub.py` defines both tasks and loads the visible training rows.
   `tasks/lorahub_oracle.py` loads the model and adapters on the first evaluation.
-  It shares the inference backend in `experiments/lorahub` with dataset generation.
+  `tasks/lorahub_assets.py` verifies local BBH files and the ordered adapter pool.
+  The benchmark consumes externally generated designs and scores.
 - `evaluation/lorahub_manifest.py` freezes the Bottom 40% split for each task.
   `evaluation/task_specs.py` pairs normalized training labels with an evaluator
   that returns raw accuracy for the shared reporting pipeline.

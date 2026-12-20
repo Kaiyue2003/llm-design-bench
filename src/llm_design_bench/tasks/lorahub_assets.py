@@ -1,0 +1,54 @@
+"""Pinned FLAN-T5, adapter and BBH inputs used by the Date and Color oracle."""
+
+import hashlib
+import json
+from pathlib import Path
+
+from llm_design_bench.tasks.lorahub import DIMENSION, LORAHUB_TASKS, QUESTIONS
+
+ASSET_FILE = Path(__file__).with_name("lorahub_assets.json")
+LOCK = json.loads(ASSET_FILE.read_bytes())
+PART_SIZE = 25
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def snapshot(ref: str) -> Path:
+    from huggingface_hub import snapshot_download
+
+    repo, revision = ref.split("@")
+    return Path(snapshot_download(repo, revision=revision, local_files_only=True))
+
+
+def adapter_paths(root: Path | None) -> list[Path]:
+    """Check the ordered weight/config pairs before loading any adapter."""
+    refs = LOCK["adapters"]
+    if len(refs) != DIMENSION or len(set(refs)) != DIMENSION:
+        raise ValueError("Expected 196 distinct LoRA adapters")
+    paths = []
+    checksum = hashlib.sha256()
+    for i, ref in enumerate(refs):
+        if root is None:
+            path = snapshot(ref)
+        else:
+            path = root / f"lorahub-part-{i // PART_SIZE:02d}" / f"{i:03d}"
+        for name in ("adapter_model.bin", "adapter_config.json"):
+            checksum.update(digest(path / name).encode())
+        paths.append(path)
+    if checksum.hexdigest() != LOCK["adapter_files_sha256"]:
+        raise ValueError("Unexpected adapter contents or order")
+    return paths
+
+
+def bbh_examples(root: Path, name: str) -> list[tuple[str, str]]:
+    task = LORAHUB_TASKS[name].bbh_name
+    path = root / f"{task}.json"
+    if digest(path) != LOCK["sha256"][path.name]:
+        raise ValueError(f"Source checksum mismatch: {path.name}")
+    rows = json.loads(path.read_bytes())["examples"]
+    if len(rows) != QUESTIONS or len({row["input"] for row in rows}) != QUESTIONS:
+        raise ValueError(f"Unexpected BBH data for {task}")
+    return [(row["input"], row["target"]) for row in rows]

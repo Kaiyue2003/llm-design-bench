@@ -141,7 +141,7 @@ def read_lorahub_scores(path: Path, source: dict) -> dict[str, np.ndarray]:
 
 def prepare_lorahub_manifest(source: Path, output: Path, *, scores: Path | None = None) -> str:
     """Import a complete uniform design without loading any model weights."""
-    from experiments.lorahub.assets import LOCK
+    from llm_design_bench.tasks.lorahub_assets import LOCK
 
     manifest = json.loads((source / "dataset_manifest.json").read_bytes())
     x = source / "X.npy"

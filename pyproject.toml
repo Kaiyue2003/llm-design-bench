@@ -46,6 +46,13 @@ Repository = "https://github.com/Kaiyue2003/llm-design-bench"
 Issues = "https://github.com/Kaiyue2003/llm-design-bench/issues"
 
 [project.optional-dependencies]
+lorahub = [
+    "transformers==4.50.3",
+    "huggingface-hub==0.29.3",
+    "peft==0.14.0",
+    "accelerate==1.4.0",
+    "sentencepiece==0.2.0",
+]
 dev = [
     "build>=1.2",
     "pytest>=9.0.3",
@@ -63,12 +70,10 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = ["src", "."]
-include = ["llm_design_bench*", "experiments.lorahub"]
+where = ["src"]
 
 [tool.setuptools.package-data]
-llm_design_bench = ["py.typed"]
-"experiments.lorahub" = ["assets.json", "requirements.txt"]
+llm_design_bench = ["py.typed", "tasks/lorahub_assets.json"]
 
 [dependency-groups]
 dev = [

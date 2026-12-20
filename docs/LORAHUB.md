@@ -23,13 +23,16 @@ is the primary score. The runner records both scales for D(best) too.
 
 ## Prepare the data
 
-From a checkout, use Python 3.11 and the [LoRAHub evaluator setup](../experiments/lorahub/README.md).
-For the reference GPU environment, install PyTorch 2.6 with CUDA 12.4 first.
+Start with a completed external 10,000-point log. The benchmark imports the
+designs and scores without running any model. Install the base package for
+preparation and training. For evaluation, install CUDA-enabled PyTorch and
+the optional LoRAHub dependencies with `python -m pip install -e ".[lorahub]"`.
+The reference environment used Python 3.11 and PyTorch 2.6 with CUDA 12.4.
 
 ```bash
-python -m pip install -e . -r experiments/lorahub/requirements.txt
-llm-design-bench lorahub prepare --source results/jobs/uniform42 \
-  --scores results/jobs/uniform42/score-10k-tf4503.csv \
+python -m pip install -e .
+llm-design-bench lorahub prepare --source /path/to/source \
+  --scores /path/to/scores.csv \
   --output results/lorahub/bottom40
 ```
 
@@ -38,7 +41,7 @@ must have `point_id` 0 through 9999 in order and raw `date_accuracy` and
 `color_accuracy` columns. Omit `--scores` for the original completed dataset
 directory with `scores.npy` and `complete.json`. Use a new output directory.
 For NumPy input, the loader locates each BBH column by its full task name
-in the dataset manifest. DialogSum scores are ignored.
+in the dataset manifest. Other score columns are ignored.
 
 Distribute only the relevant `visible/date.npz` or `visible/color.npz` to
 each optimizer. Keep the source files and `evaluator/` private. The latter
@@ -55,20 +58,27 @@ assert problem.train_designs.shape == (4000, 196)
 
 ## Freeze, pilot and run
 
-Use the same methods JSON format as LLM-DM. The example selects the random
-and best-logged baselines. A plan covers both tasks, so task shards use the
-same method defaults and data identity.
+Use the same methods JSON format as LLM-DM. A plan covers both tasks, so
+task shards use the same method defaults and data identity. For example,
+save the following baseline selection as `methods.json`.
+
+```json
+[
+  {"method_id": "random_search", "kwargs": {}},
+  {"method_id": "best_logged", "kwargs": {}}
+]
+```
 
 ```bash
 llm-design-bench lorahub freeze --data-bundle results/lorahub/bottom40 \
-  --methods-file examples/lorahub_methods.json --experiment-id bbh \
+  --methods-file methods.json --experiment-id bbh \
   --output results/lorahub/plan.json
 llm-design-bench lorahub run --phase pilot --task both \
   --data-bundle results/lorahub/bottom40 --plan results/lorahub/plan.json \
-  --bbh results/jobs/lorahub-bbh --results-dir results/lorahub/pilot
+  --bbh /path/to/bbh --results-dir results/lorahub/pilot
 llm-design-bench lorahub run --phase formal --task both \
   --data-bundle results/lorahub/bottom40 --plan results/lorahub/plan.json \
-  --bbh results/jobs/lorahub-bbh --pilot-results results/lorahub/pilot \
+  --bbh /path/to/bbh --pilot-results results/lorahub/pilot \
   --results-dir results/lorahub/formal
 ```
 
@@ -92,8 +102,12 @@ accuracies and normalization bounds come from the original H100 log.
 Decoded answers can vary across devices. Both pilot and formal runs use BF16,
 250 examples per batch, a 512-token input limit and greedy generation of up
 to eight tokens.
-The base model and 196 adapters come from the pinned local Hugging Face
-cache. Use `--adapter-root` to point to the staged `lorahub-part-*`
+
+Supply `date_understanding.json` and `reasoning_about_colored_objects.json`
+in the BBH directory. The [asset manifest](../src/llm_design_bench/tasks/lorahub_assets.json)
+lists the BBH source URL and checksums, base model revision and adapter order.
+The base model and 196 adapters come from the local Hugging Face cache.
+Use `--adapter-root` to point to the staged `lorahub-part-*`
 directories instead. The oracle validates adapter contents and BBH checksums,
 reuses the loaded model and tokenized questions, mixes the A and B factors
 for every candidate, and generates all answers again. It has no score
@@ -106,7 +120,7 @@ bundle. CPU FP32 and smaller batches can change decoded answers.
 from llm_design_bench import make
 from llm_design_bench.tasks.lorahub_oracle import BBHOracle
 
-oracle = BBHOracle("results/jobs/lorahub-bbh", device="cpu", batch_size=8)
+oracle = BBHOracle("/path/to/bbh", device="cpu", batch_size=8)
 task = make("lorahub-color", data_root="results/lorahub/bottom40", oracle=oracle)
 batch = task.at_target_fidelity(task.logged_x.mixtures[:1])
 print(task.predict(batch))  # normalized score

@@ -183,13 +183,10 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
 def test_visible_only_optimizer_loads_one_task(bundle, tmp_path):
     import shutil
 
-    from experiments.lorahub.oracle import BBHOracle as original_oracle
     from llm_design_bench.evaluation.lorahub import make_lorahub_task_spec as original
     from llm_design_bench.evaluation.task_specs import make_lorahub_task_spec as factory
-    from llm_design_bench.tasks.lorahub_oracle import BBHOracle
 
     assert factory is original is make_lorahub_task_spec
-    assert original_oracle is BBHOracle
     visible = tmp_path / "visible"
     visible.mkdir()
     shutil.copyfile(bundle / "visible/date.npz", visible / "date.npz")
