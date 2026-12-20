@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 import numpy as np
 
 from .rag_retrieval import rank_passages
-from .rag_spec import PASSAGE_TEMPLATE, SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
+from .rag_spec import GENERATION, PASSAGE_TEMPLATE, SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 
 Messages = list[dict[str, str]]
 _PUNCTUATION = set(string.punctuation)
@@ -55,6 +55,21 @@ def build_messages(question: str, passages: Sequence[Mapping[str, str]]) -> Mess
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": USER_PROMPT_TEMPLATE.format(passages=block, question=question)},
     ]
+
+
+def vllm_generator(model: str, revision: str | None = None) -> Callable[..., list[str]]:
+    """Greedy vLLM chat generator with the frozen decoding parameters; needs a GPU and the vllm package."""
+
+    from vllm import LLM, SamplingParams
+
+    g = GENERATION
+    llm = LLM(model, revision=revision, dtype=g["dtype"], seed=g["seed"], max_model_len=8192)
+
+    def generate(prompts: list[Messages], max_tokens: int = g["max_new_tokens"]) -> list[str]:
+        params = SamplingParams(temperature=g["temperature"], max_tokens=max_tokens, seed=g["seed"])
+        return [o.outputs[0].text for o in llm.chat(prompts, params, use_tqdm=False)]
+
+    return generate
 
 
 def ndcg_at_10(ranked: Sequence[int], gold: Sequence[int]) -> float:

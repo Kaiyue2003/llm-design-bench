@@ -95,12 +95,16 @@ RETRIEVAL = {
 }
 
 OFFLINE_DATA = {
-    "sampler": "scrambled Sobol on [0, 1]^11",
+    "sampler": "scrambled Sobol on [0, 1]^11, filtered to ctx_k >= 3 (offline_unit_designs)",
     "sobol_seed": 0,
     "stage_a_evaluations": 1000,
     "max_evaluations": 2000,
     "release_below_percentile": 50.0,
     "final_candidates_k": 128,
+    # Normalization (Design-Bench): min / max F1 over all 2,000 evaluated designs; d_best is the best released F1.
+    "y_min": 0.46114822761779284,
+    "y_max": 0.6314231911878971,
+    "d_best": 0.5729674969474969,
 }
 
 NORM_CHOICES = ("raw", "minmax", "zscore", "rrf")
@@ -142,7 +146,7 @@ def decode_unit_designs(unit: np.ndarray) -> list[dict[str, float | int | str]]:
     norms = bin_index(unit[:, 6], len(NORM_CHOICES))
     dims = bin_index(unit[:, 7], len(DENSE_L_DIM_CHOICES))
     depths = bin_index(unit[:, 8], 101)  # 0..100
-    ctx_ks = bin_index(unit[:, 10], 10) + 1  # 1..10
+    ctx_ks = bin_index(unit[:, 10], 8) + 3  # 3..10; v1.0.4 had 1..10, see v1_to_current
 
     return [
         {
@@ -157,3 +161,26 @@ def decode_unit_designs(unit: np.ndarray) -> list[dict[str, float | int | str]]:
         }
         for i, row in enumerate(unit.tolist())
     ]
+
+
+def v1_to_current(unit: np.ndarray) -> np.ndarray:
+    """Re-encode designs from the v1.0.4 space (ctx_k 1..10 on the last coordinate) for the current one
+    (ctx_k 3..10): drop rows with ctx_k 1 or 2 and rescale that coordinate. The decoded configs are unchanged."""
+
+    unit = np.array(unit, dtype=float)
+    unit = unit[unit[:, 10] >= 0.2]
+    unit[:, 10] = (unit[:, 10] - 0.2) / 0.8
+    return unit
+
+
+def offline_unit_designs(n: int) -> np.ndarray:
+    """The first n designs of the offline dataset: the scrambled Sobol sequence drawn in the v1.0.4 space and
+    passed through v1_to_current, so Stage A's 800 points with ctx_k >= 3 are designs 0..799."""
+
+    from scipy.stats import qmc
+
+    sobol = qmc.Sobol(DIMENSION, scramble=True, seed=OFFLINE_DATA["sobol_seed"])
+    kept = []
+    while sum(map(len, kept)) < n:
+        kept.append(v1_to_current(sobol.random(1024)))
+    return np.concatenate(kept)[:n]

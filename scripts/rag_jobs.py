@@ -3,7 +3,8 @@
     python scripts/rag_jobs.py data     OUT   # sample questions, pool the corpus, truncate passages
     python scripts/rag_jobs.py hyde     OUT   # vLLM: HyDE passages + generator diagnostic
     python scripts/rag_jobs.py cache    OUT   # BM25, encoders, candidate pools, reranker -> cache.npz
-    python scripts/rag_jobs.py evaluate OUT RESULTS --shard K --n-shards N   # resumable
+    python scripts/rag_jobs.py evaluate OUT RESULTS --shard K --n-shards N [--start S | --indices I,J]   # resumable
+    python scripts/rag_jobs.py routes   OUT   # each retrieval route alone, per-question F1 (PLAN 6)
 
 Models and the dataset must be listed in the job's hf_models / hf_datasets (pinned in rag_spec).
 """
@@ -36,12 +37,15 @@ from llm_design_bench.tasks.rag_harness import (  # noqa: E402
     build_messages,
     evaluate,
     hotpotqa_scores,
+    vllm_generator,
 )
 from llm_design_bench.tasks.rag_retrieval import (  # noqa: E402
     BM25Index,
     bm25_pool_cache,
+    bm25_scores,
     build_pool,
     pool_stats,
+    rank_passages,
     tokenize,
 )
 
@@ -111,16 +115,7 @@ def cmd_data(out: Path) -> None:
 
 
 def make_generator():
-    from vllm import LLM, SamplingParams
-
-    g = spec.GENERATION
-    llm = LLM(hf_path(spec.MODELS["generator"][0]), dtype=g["dtype"], seed=g["seed"], max_model_len=8192)
-
-    def generate(prompts, max_tokens=g["max_new_tokens"]):
-        params = SamplingParams(temperature=g["temperature"], max_tokens=max_tokens, seed=g["seed"])
-        return [o.outputs[0].text for o in llm.chat(prompts, params, use_tqdm=False)]
-
-    return generate
+    return vllm_generator(hf_path(spec.MODELS["generator"][0]))
 
 
 def cmd_hyde(out: Path) -> None:
@@ -250,19 +245,18 @@ def cmd_cache(out: Path) -> None:
     report(out, "cache", {key: list(value.shape) for key, value in cache.items()})
 
 
-def cmd_evaluate(out: Path, results: Path, shard: int, n_shards: int, n_points: int, chunk: int) -> None:
-    from scipy.stats import qmc
-
+def cmd_evaluate(
+    out: Path, results: Path, shard: int, n_shards: int, n_points: int, start: int, chunk: int, indices: list[int] | None
+) -> None:
     cache = dict(np.load(out / "cache.npz"))
     questions, corpus = read_jsonl(out / "questions.jsonl"), read_jsonl(out / "corpus.jsonl")
-    sobol = qmc.Sobol(spec.DIMENSION, scramble=True, seed=spec.OFFLINE_DATA["sobol_seed"])
-    unit_designs = sobol.random(n_points)  # first n points of the sequence; Stage B extends it
+    unit_designs = spec.offline_unit_designs(n_points)  # designs before --start are carried over from Stage A
 
     results.mkdir(parents=True, exist_ok=True)
     rows_path, memo_path = results / f"shard{shard:03d}.jsonl", results / f"memo{shard:03d}.jsonl"
     done = {row["index"] for row in read_jsonl(rows_path)} if rows_path.exists() else set()
     memo = {(m["qid"], tuple(m["ctx"])): m["answer"] for m in read_jsonl(memo_path)} if memo_path.exists() else {}
-    todo = [i for i in range(shard, n_points, n_shards) if i not in done]
+    todo = [i for i in (indices or range(start + shard, n_points, n_shards)) if i not in done]
     print(f"shard {shard}/{n_shards}: {len(todo)} configs to run, {len(done)} done, {len(memo)} memoized", flush=True)
     if not todo:
         return
@@ -286,22 +280,51 @@ def cmd_evaluate(out: Path, results: Path, shard: int, n_shards: int, n_points: 
         )
 
 
+def cmd_routes(out: Path) -> None:
+    """Each retrieval route alone (raw scores, no rerank, ctx_k 5): mean and per-question F1 (PLAN 6)."""
+
+    cache = dict(np.load(out / "cache.npz"))
+    questions, corpus = read_jsonl(out / "questions.jsonl"), read_jsonl(out / "corpus.jsonl")
+    bm25 = bm25_scores(cache["bm25_tf"], cache["bm25_doc_len"], cache["bm25_term_weight"], float(cache["bm25_avgdl"]), 1.2, 0.75)
+    routes = {"bm25": bm25, "sparse": cache["sparse"], "dense_s": cache["dense_s"], "dense_l_1024": cache["dense_l_1024"],
+              "hyde": cache["hyde"]}
+    config = {**spec.decode_unit_designs(np.zeros((1, spec.DIMENSION)))[0], "ctx_k": 5}  # every weight off, no rerank
+    generate, memo, f1 = make_generator(), {}, {}
+    for name, scores in routes.items():
+        routed = {**cache, "dense_s": scores}  # rank_passages always adds the Dense-S anchor: put this route in its slot
+        evaluate([config], routed, questions, corpus, generate, memo)
+        keys = [(q["id"], tuple([int(p) for p in row if p >= 0][:5])) for q, row in zip(questions, rank_passages(routed, config))]
+        f1[name] = [hotpotqa_scores(memo[key], q["answer"])[0] for key, q in zip(keys, questions)]
+    table = np.array(list(f1.values()))
+    best = table == table.max(axis=0)
+    contested = ~best.all(axis=0)
+    report(out, "single_routes", {
+        "ctx_k": 5,
+        "mean_f1": {name: float(np.mean(v)) for name, v in f1.items()},
+        "all_routes_tied_share": float(1 - contested.mean()),
+        "best_share_of_contested": {name: float(best[i, contested].mean()) for i, name in enumerate(f1)},
+        "unique_best_share": {name: float((best[i] & (best.sum(axis=0) == 1)).mean()) for i, name in enumerate(f1)},
+    })
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["data", "hyde", "cache", "evaluate"])
+    parser.add_argument("command", choices=["data", "hyde", "cache", "evaluate", "routes"])
     parser.add_argument("out", type=Path)
     parser.add_argument("results", type=Path, nargs="?")
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--n-shards", type=int, default=1)
     parser.add_argument("--n-points", type=int, default=spec.OFFLINE_DATA["stage_a_evaluations"])
+    parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--chunk", type=int, default=25)
+    parser.add_argument("--indices", type=lambda text: [int(i) for i in text.split(",")])
     args = parser.parse_args()
     if args.command == "evaluate":
         if args.results is None:
             parser.error("evaluate needs RESULTS")
-        cmd_evaluate(args.out, args.results, args.shard, args.n_shards, args.n_points, args.chunk)
+        cmd_evaluate(args.out, args.results, args.shard, args.n_shards, args.n_points, args.start, args.chunk, args.indices)
     else:
-        {"data": cmd_data, "hyde": cmd_hyde, "cache": cmd_cache}[args.command](args.out)
+        {"data": cmd_data, "hyde": cmd_hyde, "cache": cmd_cache, "routes": cmd_routes}[args.command](args.out)
 
 
 if __name__ == "__main__":
