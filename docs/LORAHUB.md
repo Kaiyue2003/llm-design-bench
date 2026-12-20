@@ -37,7 +37,8 @@ The source directory contains `X.npy` and `dataset_manifest.json`. The CSV
 must have `point_id` 0 through 9999 in order and raw `date_accuracy` and
 `color_accuracy` columns. Omit `--scores` for the original completed dataset
 directory with `scores.npy` and `complete.json`. Use a new output directory.
-Only the two BBH columns are read. DialogSum is independent.
+For NumPy input, the loader locates each BBH column by its full task name
+in the dataset manifest. DialogSum scores are ignored.
 
 Distribute only the relevant `visible/date.npz` or `visible/color.npz` to
 each optimizer. Keep the source files and `evaluator/` private. The latter
@@ -79,6 +80,10 @@ method returns 128 candidates in one batch. The shared runner saves
 `--resume` verifies completed attempts. Repeated candidates in a new
 submission each consume one evaluation.
 
+Plans include hashes of the benchmark and evaluator sources. After a source
+change, freeze a new plan and run its seed-0 pilot in a fresh results directory
+before starting formal runs. An unchanged data bundle can be reused.
+
 ## Oracle
 
 The CLI supports CUDA inference on A100, H100 and other compatible GPUs.
@@ -98,8 +103,8 @@ For a small local inference check, use the Python API with the complete
 bundle. CPU FP32 and smaller batches can change decoded answers.
 
 ```python
-from experiments.lorahub.oracle import BBHOracle
 from llm_design_bench import make
+from llm_design_bench.tasks.lorahub_oracle import BBHOracle
 
 oracle = BBHOracle("results/jobs/lorahub-bbh", device="cpu", batch_size=8)
 task = make("lorahub-color", data_root="results/lorahub/bottom40", oracle=oracle)

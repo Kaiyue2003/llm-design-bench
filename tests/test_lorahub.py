@@ -10,9 +10,10 @@ from typer.testing import CliRunner
 from llm_design_bench import BoxSpace, OfflineProblem, make
 from llm_design_bench.evaluation import make_lorahub_task_spec
 from llm_design_bench.evaluation.lorahub import bottom40, freeze_lorahub, verify_lorahub
+from llm_design_bench.evaluation.lorahub_manifest import read_lorahub_scores
 from llm_design_bench.evaluation.run_artifacts import verify_successful_attempt
 from llm_design_bench.llmdm_cli import app
-from llm_design_bench.lorahub_cli import _read_scores
+from llm_design_bench.tasks import LORAHUB_TASKS
 
 
 @pytest.fixture(scope="module")
@@ -32,6 +33,11 @@ def test_visible_and_reference(bundle, name):
     with np.load(bundle / "visible" / f"{name}.npz") as f:
         assert set(f.files) == {"task", "designs", "utility"}
     problem = OfflineProblem.from_task(task)
+    assert task.spec is LORAHUB_TASKS[name]
+    assert task.spec.registry_name == f"lorahub-{name}"
+    assert problem.metadata.task_name == f"lorahub_{name}"
+    assert problem.metadata.objective_name == "exact_match_accuracy"
+    assert task.metric.maximize
     assert isinstance(problem.design_space, BoxSpace)
     assert problem.train_designs.shape == (4000, 196)
     assert problem.train_utility.max().item() == pytest.approx(1 / 3)
@@ -76,7 +82,7 @@ def test_bad_reference_and_csv(tmp_path):
     path = tmp_path / "scores.csv"
     path.write_text("point_id,date_accuracy,color_accuracy\n1,0.1,0.2\n")
     with pytest.raises(ValueError, match="point_id"):
-        _read_scores(path, {})
+        read_lorahub_scores(path, {})
 
 
 def test_completed_scores_require_matching_design(tmp_path):
@@ -84,16 +90,19 @@ def test_completed_scores_require_matching_design(tmp_path):
 
     path = tmp_path / "scores.npy"
     values = np.tile([0.2, 0.4, 0.6], (10000, 1))
-    np.save(path, values)
-    source = {"sha256": "design", "tasks": ["date", "color", "dialogsum"]}
+    np.save(path, values[:, [2, 1, 0]])
+    source = {
+        "sha256": "design",
+        "tasks": ["dialogsum", "reasoning_about_colored_objects", "date_understanding"],
+    }
     complete = {"x_sha256": "design", "tasks": source["tasks"], "scores_sha256": file_sha256(path)}
     (tmp_path / "complete.json").write_text(json.dumps(complete))
-    data = _read_scores(path, source)
+    data = read_lorahub_scores(path, source)
     assert set(data) == {"date", "color"}
     np.testing.assert_array_equal(data["date"], values[:, 0])
     np.testing.assert_array_equal(data["color"], values[:, 1])
     with pytest.raises(ValueError, match="completed design"):
-        _read_scores(path, dict(source, sha256="other"))
+        read_lorahub_scores(path, dict(source, sha256="other"))
 
 
 def test_tampering_is_detected(bundle, tmp_path):
@@ -109,7 +118,7 @@ def test_tampering_is_detected(bundle, tmp_path):
 
 @pytest.mark.parametrize("gpu", ["NVIDIA A100-SXM4-80GB", "NVIDIA H100 80GB HBM3"])
 def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
-    from experiments.lorahub import oracle
+    from llm_design_bench.tasks import lorahub_oracle as oracle
 
     calls = []
 
@@ -169,3 +178,51 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
     plan.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="plan"):
         invoke(*opts, "--phase", "pilot", "--results-dir", pilot)
+
+
+def test_visible_only_optimizer_loads_one_task(bundle, tmp_path):
+    import shutil
+
+    from experiments.lorahub.oracle import BBHOracle as original_oracle
+    from llm_design_bench.evaluation.lorahub import make_lorahub_task_spec as original
+    from llm_design_bench.evaluation.task_specs import make_lorahub_task_spec as factory
+    from llm_design_bench.tasks.lorahub_oracle import BBHOracle
+
+    assert factory is original is make_lorahub_task_spec
+    assert original_oracle is BBHOracle
+    visible = tmp_path / "visible"
+    visible.mkdir()
+    shutil.copyfile(bundle / "visible/date.npz", visible / "date.npz")
+    task = make("lorahub-date", data_root=tmp_path)
+    assert OfflineProblem.from_task(task).sample_count == 4000
+    assert not (tmp_path / "evaluator").exists()
+
+
+def test_plan_selection_and_frozen_data(bundle, tmp_path):
+    from llm_design_bench.evaluation.lorahub_protocol import (
+        freeze_method_plan,
+        load_method_plan,
+        run_frozen_experiment,
+    )
+    from llm_design_bench.evaluation.method_plan import (
+        save_method_plan,
+        select_method_specs,
+    )
+
+    methods = [{"method_id": key, "kwargs": {}} for key in ("coms", "random_search")]
+    plan = freeze_method_plan(bundle, methods, experiment_id="paired")
+    path = save_method_plan(plan, tmp_path / "plan.json")
+    assert load_method_plan(path, bundle) == plan
+    assert plan["tasks"] == ["date", "color"]
+    assert plan["candidate_budget"] == 128
+    assert plan["pilot_seeds"] == [0] and plan["formal_seeds"] == list(range(38, 46))
+    ordered = select_method_specs(plan["methods"], ["random_search", "coms"])
+    assert [method.method_id for method in ordered] == ["random_search", "coms"]
+    bad = dict(plan, candidate_budget=1)
+    with pytest.raises(ValueError, match="plan"):
+        run_frozen_experiment(bundle, bad, bbh=tmp_path, results_dir=tmp_path, phase="pilot")
+    for seeds in ([], [38], [0, 0]):
+        with pytest.raises(ValueError, match="seeds must"):
+            run_frozen_experiment(
+                bundle, plan, bbh=tmp_path, results_dir=tmp_path, phase="pilot", seeds=seeds
+            )

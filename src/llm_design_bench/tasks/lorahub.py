@@ -3,13 +3,44 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from llm_design_bench.tasks.base import MetricSpec
 from llm_design_bench.types import CandidateBatch
 
-TASKS = ("date", "color")
+
+@dataclass(frozen=True)
+class LoRAHubTaskSpec:
+    """Names used by the registry, BBH source files and reports."""
+
+    key: str
+    bbh_name: str
+    display_name: str
+
+    @property
+    def task_id(self) -> str:
+        return f"lorahub_{self.key}"
+
+    @property
+    def registry_name(self) -> str:
+        return f"lorahub-{self.key}"
+
+    @property
+    def score_column(self) -> str:
+        return f"{self.key}_accuracy"
+
+
+LORAHUB_TASKS = {
+    spec.key: spec
+    for spec in (
+        LoRAHubTaskSpec("date", "date_understanding", "LoRAHub Date"),
+        LoRAHubTaskSpec("color", "reasoning_about_colored_objects", "LoRAHub Color"),
+    )
+}
+TASKS = tuple(LORAHUB_TASKS)
 DIMENSION = 196
 BOUND = 0.2
 TOTAL = 10_000
@@ -28,7 +59,31 @@ def validate_accuracy(values: np.ndarray, count: int) -> None:
         raise ValueError(f"Expected {count} exact-match accuracies on {QUESTIONS} questions")
 
 
+def normalize_accuracy(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Use the full task log, allowing scores beyond its observed range."""
+    width = np.ptp(reference)
+    if width <= 0:
+        raise ValueError("Degenerate LoRAHub reference")
+    return (values - reference.min()) / width
+
+
+def validate_weights(weights: np.ndarray) -> None:
+    if (
+        weights.ndim != 2
+        or weights.shape[1] != DIMENSION
+        or not len(weights)
+        or not np.isfinite(weights).all()
+        or np.any(np.abs(weights) > BOUND)
+    ):
+        raise ValueError(f"Expected finite {DIMENSION}-dimensional weights in [{-BOUND}, {BOUND}]")
+
+
 class LoRAHubTask:
+    """Load only the visible archive until evaluator-side prediction is requested."""
+
+    category = "bbh"
+    category_display_name = "BIG-Bench Hard"
+    max_training_steps = 1.0
     mixture_dim = DIMENSION
     target_model_scale = 1.0
     target_training_steps = 1.0
@@ -37,36 +92,44 @@ class LoRAHubTask:
         if task not in TASKS:
             raise ValueError(f"Unknown LoRAHub task: {task}")
         self.task = task
-        self.name = f"lorahub_{task}"
+        self.spec = LORAHUB_TASKS[task]
+        self.name = self.spec.task_id
+        self.display_name = self.spec.display_name
+        self.metric = MetricSpec("exact_match_accuracy", self.spec.score_column, True)
         self.design_bounds = np.tile([-BOUND, BOUND], (DIMENSION, 1))
         self._oracle = oracle
-        self.root = Path(data_root)
+        self.root = Path(data_root).expanduser().resolve()
         with np.load(self.root / "visible" / f"{task}.npz", allow_pickle=False) as data:
             designs = data["designs"]
             if data["task"].item() != task or designs.shape != (VISIBLE, DIMENSION):
                 raise ValueError("Wrong LoRAHub task or design shape")
-            self.logged_x = self.at_target_fidelity(designs)
-            self.logged_y = data["utility"]
+            self._logged_x = self.at_target_fidelity(designs)
+            self._logged_y = data["utility"]
         y = self.logged_y
-        if y.shape != (VISIBLE,) or not np.isfinite(y).all() or not 0 == y.min() < y.max() < 1:
+        if y.shape != (VISIBLE,) or not np.isfinite(y).all() or y.min() != 0 or not 0 < y.max() < 1:
             raise ValueError("Invalid normalized Bottom 40% utility")
 
+    @property
+    def logged_x(self) -> CandidateBatch:
+        return self._logged_x
+
+    @property
+    def logged_y(self) -> np.ndarray:
+        return self._logged_y
+
     def validate(self, batch: CandidateBatch) -> None:
-        x = batch.mixtures
-        if (
-            x.ndim != 2
-            or x.shape[1] != DIMENSION
-            or not len(x)
-            or not np.isfinite(x).all()
-            or np.any(np.abs(x) > BOUND)
+        validate_weights(batch.mixtures)
+        for context, target in (
+            (batch.model_scales, self.target_model_scale),
+            (batch.training_steps, self.target_training_steps),
         ):
-            raise ValueError("Expected finite 196-dimensional weights in [-0.2, 0.2]")
-        for context in (batch.model_scales, batch.training_steps):
-            if context.shape != (len(x),) or not np.all(context == 1):
+            if context.shape != (len(batch),) or not np.all(context == target):
                 raise ValueError("LoRAHub uses a single fixed fidelity")
 
     def at_target_fidelity(self, designs: np.ndarray) -> CandidateBatch:
-        batch = CandidateBatch.at_fidelity(designs, 1.0, 1.0)
+        batch = CandidateBatch.at_fidelity(
+            designs, self.target_model_scale, self.target_training_steps
+        )
         self.validate(batch)
         return batch
 
@@ -92,4 +155,4 @@ class LoRAHubTask:
     def predict(self, batch: CandidateBatch) -> np.ndarray:
         """Return full-reference min-max utility, including extrapolation above 1."""
         reference = self.reference()
-        return (self.accuracy(batch) - reference.min()) / np.ptp(reference)
+        return normalize_accuracy(self.accuracy(batch), reference)

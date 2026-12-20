@@ -1,14 +1,15 @@
 from unittest.mock import Mock
 
 import numpy as np
+import pytest
 import torch
 
-from . import evaluator
-from .assets import BBH
-from .oracle import BBHOracle
+from experiments.lorahub.assets import BBH
+from llm_design_bench.tasks.lorahub_oracle import BBHOracle
 
 
 def test_each_weight_reapplies_fusion_and_generates_all_questions(monkeypatch, tmp_path):
+    evaluator = pytest.importorskip("experiments.lorahub.evaluator")
     oracle = BBHOracle(tmp_path, device="cpu", batch_size=100)
     examples = [("(A) red", "(A)")] * 250
     oracle.inputs[BBH[1]] = examples, {"input_ids": torch.arange(250)[:, None]}

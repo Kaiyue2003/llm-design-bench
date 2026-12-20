@@ -3,6 +3,9 @@
 Both stages run on the evaluator side. Neither calls an optimizer or uses a
 separate test split.
 
+For offline optimization on Date and Color, see the
+[benchmark workflow](../../docs/LORAHUB.md).
+
 ## Preflight
 
 Use Python 3.11 with PyTorch 2.6.0 and a compatible CUDA runtime. From the

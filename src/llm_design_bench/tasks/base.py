@@ -1,9 +1,17 @@
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 
 from llm_design_bench.types import CandidateBatch
+
+
+@dataclass(frozen=True)
+class MetricSpec:
+    name: str
+    history_column: str
+    maximize: bool
 
 
 class Task(Protocol):

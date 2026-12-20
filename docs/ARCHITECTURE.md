@@ -31,8 +31,21 @@ The data arrays in `OfflineProblem` are floating-point PyTorch tensors:
 | `target_context` | `[C]` | context at which final candidates are evaluated |
 
 The data-mixture task uses simplex designs and the context
-`[model_scale_millions, training_steps]`. Synthetic functions use
-box-bounded designs and constant context. The same method API handles both.
+`[model_scale_millions, training_steps]`. Synthetic functions and
+[LoRAHub Date and Color](LORAHUB.md) use box-bounded designs and constant
+context. All three suites use the same method API.
+
+## LoRAHub integration
+
+- `tasks/lorahub.py` defines both tasks and loads the visible training rows.
+  `tasks/lorahub_oracle.py` loads the model and adapters on the first evaluation.
+  It shares the inference backend in `experiments/lorahub` with dataset generation.
+- `evaluation/lorahub_manifest.py` freezes the Bottom 40% split for each task.
+  `evaluation/task_specs.py` pairs normalized training labels with an evaluator
+  that returns raw accuracy for the shared reporting pipeline.
+- `evaluation/lorahub_protocol.py` implements plan freezing and execution.
+  It shares method configuration, seed selection and pilot verification with
+  LLM-DM through `evaluation/method_plan.py`. The CLI delegates to these modules.
 
 For methods using preparation, `OfflineTensorDataset` preserves original row indices.
 `split_offline_dataset` uses a dedicated CPU

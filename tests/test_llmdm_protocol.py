@@ -8,6 +8,7 @@ import torch
 from typer.testing import CliRunner
 
 from llm_design_bench.evaluation import llmdm_protocol as protocol
+from llm_design_bench.evaluation import method_plan
 from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
 from llm_design_bench.llmdm_cli import app
 
@@ -152,7 +153,7 @@ def test_formal_requires_same_plan_pilot_and_never_uses_pilot_scores(
     )
     monkeypatch.setattr(protocol, "run_benchmark_suite", lambda *a, **kw: kw["config"])
     monkeypatch.setattr(
-        protocol,
+        method_plan,
         "verify_successful_attempt",
         lambda path: (
             {

@@ -6,7 +6,6 @@ import os
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from types import ModuleType
@@ -14,15 +13,8 @@ from types import ModuleType
 import numpy as np
 import pandas as pd
 
+from llm_design_bench.tasks.base import MetricSpec
 from llm_design_bench.types import CandidateBatch
-
-
-@dataclass(frozen=True)
-class MetricSpec:
-    name: str
-    history_column: str
-    maximize: bool
-
 
 METRICS = (
     MetricSpec("train_cross_entropy", "train/CrossEntropyLoss", False),
