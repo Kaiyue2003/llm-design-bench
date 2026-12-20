@@ -3,6 +3,7 @@ from typing import Any
 
 from llm_design_bench.tasks.base import Task
 from llm_design_bench.tasks.data_recipes import DataRecipesTask
+from llm_design_bench.tasks.rag_task import RagTask
 from llm_design_bench.tasks.synthetic_functions import (
     DEFAULT_SYNTHETIC_FUNCTIONS,
     SyntheticFunctionTask,
@@ -17,6 +18,7 @@ _TASKS: dict[str, TaskFactory] = {
         logged_model_scale=1000,
         **kwargs,
     ),
+    "rag-hotpotqa": RagTask,
 }
 _TASKS.update(
     {
