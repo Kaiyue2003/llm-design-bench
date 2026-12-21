@@ -4,6 +4,7 @@
     python scripts/rag_jobs.py hyde     OUT   # vLLM: HyDE passages + generator diagnostic
     python scripts/rag_jobs.py cache    OUT   # BM25, encoders, candidate pools, reranker -> cache.npz
     python scripts/rag_jobs.py evaluate OUT RESULTS --shard K --n-shards N [--start S | --indices I,J]   # resumable
+    python scripts/rag_jobs.py evaluate OUT RESULTS --designs D.npy   # a method's candidates (rag_methods.py)
     python scripts/rag_jobs.py routes   OUT   # each retrieval route alone, per-question F1 (PLAN 6)
 
 Models and the dataset must be listed in the job's hf_models / hf_datasets (pinned in rag_spec).
@@ -246,11 +247,16 @@ def cmd_cache(out: Path) -> None:
 
 
 def cmd_evaluate(
-    out: Path, results: Path, shard: int, n_shards: int, n_points: int, start: int, chunk: int, indices: list[int] | None
+    out: Path, results: Path, shard: int, n_shards: int, n_points: int, start: int, chunk: int, indices: list[int] | None,
+    designs: Path | None = None,
 ) -> None:
     cache = dict(np.load(out / "cache.npz"))
     questions, corpus = read_jsonl(out / "questions.jsonl"), read_jsonl(out / "corpus.jsonl")
-    unit_designs = spec.offline_unit_designs(n_points)  # designs before --start are carried over from Stage A
+    if designs is None:
+        unit_designs = spec.offline_unit_designs(n_points)  # designs before --start are carried over from Stage A
+    else:  # a method's candidates (scripts/rag_methods.py propose)
+        unit_designs = np.load(designs)
+        n_points = len(unit_designs)
 
     results.mkdir(parents=True, exist_ok=True)
     rows_path, memo_path = results / f"shard{shard:03d}.jsonl", results / f"memo{shard:03d}.jsonl"
@@ -318,11 +324,12 @@ def main() -> None:
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--chunk", type=int, default=25)
     parser.add_argument("--indices", type=lambda text: [int(i) for i in text.split(",")])
+    parser.add_argument("--designs", type=Path, help="evaluate these unit designs (.npy) instead of the Sobol points")
     args = parser.parse_args()
     if args.command == "evaluate":
         if args.results is None:
             parser.error("evaluate needs RESULTS")
-        cmd_evaluate(args.out, args.results, args.shard, args.n_shards, args.n_points, args.start, args.chunk, args.indices)
+        cmd_evaluate(args.out, args.results, args.shard, args.n_shards, args.n_points, args.start, args.chunk, args.indices, args.designs)
     else:
         {"data": cmd_data, "hyde": cmd_hyde, "cache": cmd_cache, "routes": cmd_routes}[args.command](args.out)
 
