@@ -52,6 +52,7 @@ lorahub = [
     "peft==0.14.0",
     "accelerate==1.4.0",
     "sentencepiece==0.2.0",
+    "rouge-score==0.1.2",
 ]
 dev = [
     "build>=1.2",

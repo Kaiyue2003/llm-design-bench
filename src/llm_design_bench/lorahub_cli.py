@@ -18,7 +18,10 @@ from llm_design_bench.evaluation.lorahub_protocol import (
 from llm_design_bench.evaluation.method_plan import save_method_plan
 from llm_design_bench.tasks.lorahub import LORAHUB_TASKS
 
-app = typer.Typer(no_args_is_help=True, help="LoRAHub Date and Color offline optimization.")
+app = typer.Typer(
+    no_args_is_help=True,
+    help="LoRAHub Date, Color and DialogSum offline optimization.",
+)
 
 
 @app.command()

@@ -1,4 +1,4 @@
-"""Pinned FLAN-T5, adapter and BBH inputs used by the Date and Color oracle."""
+"""Pinned FLAN-T5, adapter, BBH and DialogSum inputs used by LoRAHub oracles."""
 
 import hashlib
 import json

@@ -210,7 +210,7 @@ def make_lorahub_task_spec(
     identity = BUNDLED_SHA256 if root is None else verify_lorahub(root)
     adapter = LoRAHubTask(task, data_root=root, oracle=oracle)
     raw = adapter.reference()
-    ids, stats = bottom40(raw)
+    ids, stats = bottom40(raw, discrete_questions=adapter.spec.discrete_questions)
     if not np.array_equal(adapter.logged_y, normalize_accuracy(raw[ids], raw)):
         raise ValueError("Visible utility does not match the full reference")
     problem = OfflineProblem.from_task(

@@ -23,7 +23,10 @@ def bundle(tmp_path_factory):
     # Nonzero minima, different extrema, and a tie spanning row 4,000.
     date = np.repeat([0.04, 0.12, 0.16, 0.4], [1000, 2700, 600, 5700])
     color = date[::-1] * 2
-    freeze_lorahub(root, x, {"date": date, "color": color}, source={})
+    dialogsum = np.linspace(0.08, 0.32, 10000)
+    freeze_lorahub(
+        root, x, {"date": date, "color": color, "dialogsum": dialogsum}, source={}
+    )
     return root
 
 
@@ -98,9 +101,10 @@ def test_completed_scores_require_matching_design(tmp_path):
     complete = {"x_sha256": "design", "tasks": source["tasks"], "scores_sha256": file_sha256(path)}
     (tmp_path / "complete.json").write_text(json.dumps(complete))
     data = read_lorahub_scores(path, source)
-    assert set(data) == {"date", "color"}
+    assert set(data) == {"date", "color", "dialogsum"}
     np.testing.assert_array_equal(data["date"], values[:, 0])
     np.testing.assert_array_equal(data["color"], values[:, 1])
+    np.testing.assert_array_equal(data["dialogsum"], values[:, 2])
     with pytest.raises(ValueError, match="completed design"):
         read_lorahub_scores(path, dict(source, sha256="other"))
 
@@ -149,7 +153,7 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
         patch.setattr(torch.cuda, "is_available", lambda: True)
         patch.setattr(torch.cuda, "manual_seed_all", lambda *_: None)
         invoke(*opts, "--phase", "pilot", "--results-dir", pilot)
-        assert calls == ["date", "color"]
+        assert calls == ["date", "color", "dialogsum"]
         invoke(
             *opts,
             "--phase",
@@ -163,16 +167,31 @@ def test_cli_pilot_and_formal(bundle, tmp_path, monkeypatch, gpu):
             "--task",
             "date",
         )
-    assert calls == ["date", "color", "date"]
+    assert calls == ["date", "color", "dialogsum", "date"]
     for path in pilot.rglob("evaluation.npz"):
         _, row = verify_successful_attempt(path.parent)
         assert json.loads(row["provenance_json"])["oracle_gpu"] == gpu
         is_date = row["task_id"] == "lorahub_date"
-        assert row["d_best_utility"] == pytest.approx(0.16 if is_date else 0.32)
-        assert row["refnorm_d_best_score"] == pytest.approx(1 / 3)
+        is_color = row["task_id"] == "lorahub_color"
+        expected_best = (
+            0.16
+            if is_date
+            else 0.32
+            if is_color
+            else 0.08 + 3999 * (0.32 - 0.08) / 9999
+        )
+        expected_min = 0.04 if is_date else 0.08
+        expected_max = 0.4 if is_date else 0.8 if is_color else 0.32
+        assert row["d_best_utility"] == pytest.approx(expected_best)
+        assert row["refnorm_d_best_score"] == pytest.approx(
+            (expected_best - expected_min) / (expected_max - expected_min)
+        )
         assert row["raw_max_utility"] == pytest.approx(0.76)
-        assert row["refnorm_max_score"] == pytest.approx(2 if is_date else 17 / 18)
-    assert len(list(pilot.rglob("evaluation.npz"))) == 2
+        expected_refnorm_max = (
+            2 if is_date else 17 / 18 if is_color else (0.76 - 0.08) / (0.32 - 0.08)
+        )
+        assert row["refnorm_max_score"] == pytest.approx(expected_refnorm_max)
+    assert len(list(pilot.rglob("evaluation.npz"))) == 3
     data = json.loads(plan.read_bytes())
     data["candidate_budget"] = 2
     plan.write_text(json.dumps(data))
@@ -210,7 +229,7 @@ def test_plan_selection_and_frozen_data(bundle, tmp_path):
     plan = freeze_method_plan(bundle, methods, experiment_id="paired")
     path = save_method_plan(plan, tmp_path / "plan.json")
     assert load_method_plan(path, bundle) == plan
-    assert plan["tasks"] == ["date", "color"]
+    assert plan["tasks"] == ["date", "color", "dialogsum"]
     assert plan["candidate_budget"] == 128
     assert plan["pilot_seeds"] == [0] and plan["formal_seeds"] == list(range(38, 46))
     ordered = select_method_specs(plan["methods"], ["random_search", "coms"])
@@ -226,19 +245,26 @@ def test_plan_selection_and_frozen_data(bundle, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name,maximum,cutoff,tie_count",
-    [("date", 0.464, 0.208, 97), ("color", 0.456, 0.364, 32)],
+    "name,column,maximum,cutoff,tie_count",
+    [
+        ("date", "date_accuracy", 0.464, 0.208, 97),
+        ("color", "color_accuracy", 0.456, 0.364, 32),
+        ("dialogsum", "dialogsum_rougeL_f1", 0.2998673685223331,
+         0.2861764346560641, 1),
+    ],
 )
-def test_bundled_offline_problem(name, maximum, cutoff, tie_count):
+def test_bundled_offline_problem(name, column, maximum, cutoff, tie_count):
     from llm_design_bench import OfflineTensorDataset
     from llm_design_bench.tasks.lorahub import BUNDLED_LOG
 
     with np.load(BUNDLED_LOG, allow_pickle=False) as log:
-        assert set(log.files) == {"designs", "date_accuracy", "color_accuracy"}
-        x, raw = log["designs"], log[f"{name}_accuracy"]
+        assert set(log.files) == {
+            "designs", "date_accuracy", "color_accuracy", "dialogsum_rougeL_f1"
+        }
+        x, raw = log["designs"], log[column]
     assert x.shape == (10000, 196) and raw.shape == (10000,)
     assert x.dtype == raw.dtype == np.float64
-    assert raw.min() == 0 and raw.max() == maximum
+    assert raw.max() == maximum
     # Compute the expected row selection independently from the task loader.
     ties = np.flatnonzero(raw == cutoff)
     selected = np.random.default_rng(43).choice(ties, tie_count, replace=False)
@@ -252,8 +278,11 @@ def test_bundled_offline_problem(name, maximum, cutoff, tie_count):
     dataset = OfflineTensorDataset.from_problem(problem)
     assert len(dataset) == 4000 and dataset.designs.shape == (4000, 196)
     np.testing.assert_array_equal(dataset.designs.numpy(), x[ids])
-    np.testing.assert_array_equal(dataset.utility.numpy(), raw[ids] / maximum)
-    assert dataset.utility.max().item() == pytest.approx(cutoff / maximum)
+    normalized = (raw[ids] - raw.min()) / (raw.max() - raw.min())
+    np.testing.assert_array_equal(dataset.utility.numpy(), normalized)
+    assert dataset.utility.max().item() == pytest.approx(
+        (cutoff - raw.min()) / (raw.max() - raw.min())
+    )
     trial = make_lorahub_task_spec(name, oracle=no_oracle).trial_factory(0)
     np.testing.assert_array_equal(trial.reference_utility, raw)
     assert trial.d_best_utility == cutoff
@@ -266,7 +295,7 @@ def test_prepare_bundled_matches_default_tasks(tmp_path):
     result = CliRunner().invoke(app, ["lorahub", "prepare", "--output", str(output)])
     assert result.exit_code == 0, result.exception
     verify_lorahub(output)
-    for name in ("lorahub-date", "lorahub-color"):
+    for name in ("lorahub-date", "lorahub-color", "lorahub-dialogsum"):
         default = make(name)
         frozen = make(name, data_root=output)
         np.testing.assert_array_equal(default.logged_x.mixtures, frozen.logged_x.mixtures)

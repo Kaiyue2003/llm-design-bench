@@ -28,7 +28,7 @@ from llm_design_bench.tasks.lorahub import (
     validate_weights,
 )
 
-PROTOCOL = "lorahub_bbh_bottom40_v1"
+PROTOCOL = "lorahub_bottom40_v2"
 
 
 def _identity(manifest: dict) -> str:
@@ -42,9 +42,16 @@ def freeze_lorahub(
 ) -> str:
     """Only visible/*.npz is distributed to optimizers. All row IDs stay private."""
     if designs.shape != (TOTAL, DIMENSION) or set(scores) != set(TASKS):
-        raise ValueError("Expected 10,000 aligned Date and Color records")
+        raise ValueError("Expected 10,000 aligned LoRAHub task records")
     validate_weights(designs)
-    splits = {name: bottom40(scores[name]) for name in TASKS}
+    from llm_design_bench.tasks.lorahub import LORAHUB_TASKS
+
+    splits = {
+        name: bottom40(
+            scores[name], discrete_questions=LORAHUB_TASKS[name].discrete_questions
+        )
+        for name in TASKS
+    }
     root.mkdir(parents=True, exist_ok=False)
     (root / "visible").mkdir()
     private = root / "evaluator"

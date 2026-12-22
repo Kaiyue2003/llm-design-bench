@@ -32,12 +32,12 @@ The data arrays in `OfflineProblem` are floating-point PyTorch tensors:
 
 The data-mixture task uses simplex designs and the context
 `[model_scale_millions, training_steps]`. Synthetic functions and
-[LoRAHub Date and Color](LORAHUB.md) use box-bounded designs and constant
+[LoRAHub Date, Color and DialogSum](LORAHUB.md) use box-bounded designs and constant
 context. All three suites use the same method API.
 
 ## LoRAHub integration
 
-- `tasks/lorahub.py` defines both tasks and loads the visible training rows.
+- `tasks/lorahub.py` defines all three tasks and loads the visible training rows.
   `tasks/lorahub_oracle.py` loads the model and adapters on the first evaluation.
   `tasks/lorahub_assets.py` verifies local BBH files and the ordered adapter pool.
   The default loader selects exactly 4,000 rows per task from the bundled

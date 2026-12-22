@@ -1,4 +1,4 @@
-"""Frozen evaluation protocol for LoRAHub Date and Color."""
+"""Frozen evaluation protocol for LoRAHub Date, Color and DialogSum."""
 
 from __future__ import annotations
 

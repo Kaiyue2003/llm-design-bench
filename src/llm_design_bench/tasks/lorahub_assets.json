@@ -204,5 +204,11 @@
     "lorahub/flan_t5_large-race_middle_Write_a_multi_choice_question_options_given_@7aa82bfe28037fd74a39c5e7e5007f8380e1ab6a",
     "lorahub/flan_t5_large-adversarial_qa_dbidaf_tell_what_it_is@d9cf3dca92419e7d4bc862774083a607cc42a7a3",
     "lorahub/flan_t5_large-quail_context_description_question_answer_text@0265eece928cba69581ed17dbc386fdefd12a273"
-  ]
+  ],
+  "dialogsum_dataset": "knkarthick/dialogsum@a968e7aee0602e257935f1321a02e4287f7d5848",
+  "dialogsum_test_sha256": "e76d1299c28cb1b21def1c9b2b2caee9ee385609d06b9f1dd800634db39c45a4",
+  "dialogsum_prompt": "Summarize the following dialogue\n{text}\nSummary:",
+  "dialogsum_input_limit": 1024,
+  "dialogsum_output_limit": 128,
+  "dialogsum_batch_size": 125
 }

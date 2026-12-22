@@ -1,5 +1,6 @@
 """Evaluator-only FLAN-T5 inference. Share the model, never candidate scores."""
 
+import csv
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from llm_design_bench.tasks.lorahub_assets import (
     LOCK,
     adapter_paths,
     bbh_examples,
+    digest,
     snapshot,
 )
 
@@ -24,19 +26,26 @@ PROMPTS = {
         "Answer extremely simple questions about the colors of objects on a surface.\n\n"
         "Q: {text}\nA:"
     ),
+    "dialogsum": LOCK["dialogsum_prompt"],
 }
+
+DIALOGSUM_DIALOGUES = 500
+DIALOGSUM_REFERENCES = 3
+DIALOGSUM_INPUT_LIMIT = LOCK["dialogsum_input_limit"]
+DIALOGSUM_OUTPUT_LIMIT = LOCK["dialogsum_output_limit"]
+DIALOGSUM_BATCH_SIZE = LOCK["dialogsum_batch_size"]
 
 
 def normalize(text: str) -> str:
     return text.strip().lower().replace(".", "")
 
 
-def generate(model, batch, *, trace: bool = False):
+def generate(model, batch, *, max_new_tokens: int = 8, trace: bool = False):
     return model.generate(
         **batch,
         do_sample=False,
         num_beams=1,
-        max_new_tokens=8,
+        max_new_tokens=max_new_tokens,
         return_dict_in_generate=trace,
         output_logits=trace,
     )
@@ -176,10 +185,111 @@ class BBHOracle:
         )
         self.model, self.fusion = install(base, paths)
 
+    def _dialogsum_path(self) -> Path:
+        candidates = (
+            self.bbh / "dialogsum_test.csv",
+            self.bbh / "dialogsum" / "test.csv",
+            self.bbh / "test.csv",
+        )
+        for path in candidates:
+            if path.is_file():
+                if digest(path) != LOCK["dialogsum_test_sha256"]:
+                    raise ValueError(f"DialogSum test checksum mismatch: {path}")
+                return path
+        raise FileNotFoundError(
+            "DialogSum oracle needs dialogsum_test.csv or dialogsum/test.csv "
+            f"under {self.bbh}"
+        )
+
+    def _load_dialogsum(self):
+        dialogues: dict[str, str] = {}
+        references: dict[str, dict[str, str]] = {}
+        with self._dialogsum_path().open(newline="", encoding="utf-8") as stream:
+            for row in csv.DictReader(stream):
+                try:
+                    key, index = row["id"].rsplit("_", 1)
+                    dialogue = row["dialogue"]
+                    summary = row["summary"]
+                except KeyError as exc:
+                    raise ValueError("DialogSum CSV must contain id, dialogue, summary") from exc
+                if not key.startswith("test_") or index not in {"1", "2", "3"}:
+                    raise ValueError(f"Unexpected DialogSum row id: {row.get('id')}")
+                if not dialogue or not summary:
+                    raise ValueError("DialogSum dialogues and summaries must be non-empty")
+                if key in dialogues and dialogues[key] != dialogue:
+                    raise ValueError(f"DialogSum dialogue mismatch for {key}")
+                group = references.setdefault(key, {})
+                if index in group:
+                    raise ValueError(f"Duplicate DialogSum reference for {key}")
+                dialogues[key] = dialogue
+                group[index] = summary
+        keys = [f"test_{i}" for i in range(DIALOGSUM_DIALOGUES)]
+        if set(dialogues) != set(keys) or any(
+            set(references[key]) != {"1", "2", "3"} for key in keys
+        ):
+            raise ValueError("Expected 500 DialogSum test dialogues with three references each")
+        return keys, [dialogues[key] for key in keys], [references[key] for key in keys]
+
+    def _prepare_dialogsum(self):
+        keys, dialogues, references = self._load_dialogsum()
+        texts = [PROMPTS["dialogsum"].format(text=text) for text in dialogues]
+        raw_lengths = list(map(len, self.tokenizer(texts, verbose=False).input_ids))
+        order = sorted(range(len(keys)), key=raw_lengths.__getitem__)
+        batches = []
+        for start in range(0, len(keys), DIALOGSUM_BATCH_SIZE):
+            indices = order[start : start + DIALOGSUM_BATCH_SIZE]
+            batch = self.tokenizer(
+                [texts[i] for i in indices],
+                padding=True,
+                truncation=True,
+                max_length=DIALOGSUM_INPUT_LIMIT,
+                return_tensors="pt",
+            ).to(self.device)
+            batches.append((indices, batch))
+        return keys, references, batches
+
+    def _score_dialogsum(self, weights: np.ndarray) -> np.ndarray:
+        from rouge_score.rouge_scorer import RougeScorer
+
+        if "dialogsum" not in self.inputs:
+            if self.model is None:
+                self._load()
+            self.inputs["dialogsum"] = self._prepare_dialogsum()
+        keys, references, batches = self.inputs["dialogsum"]
+        scorer = RougeScorer(["rougeL"], use_stemmer=False)
+        scores = []
+        for row in weights:
+            self.fusion.apply(torch.tensor(row, device=self.device))
+            predictions: list[str | None] = [None] * len(keys)
+            for indices, batch in batches:
+                ids = generate(
+                    self.model,
+                    batch,
+                    max_new_tokens=DIALOGSUM_OUTPUT_LIMIT,
+                )
+                decoded = self.tokenizer.batch_decode(ids, skip_special_tokens=True)
+                for index, prediction in zip(indices, decoded, strict=True):
+                    predictions[index] = prediction
+            values = []
+            for refs, prediction in zip(references, predictions, strict=True):
+                if prediction is None:
+                    raise RuntimeError("DialogSum oracle missed a prediction")
+                values.append(
+                    np.mean(
+                        [scorer.score(refs[str(i)], prediction)["rougeL"].fmeasure for i in (1, 2, 3)]
+                    )
+                )
+            scores.append(float(np.mean(values)))
+        return np.asarray(scores, dtype=np.float64)
+
     @torch.inference_mode()
     def __call__(self, name: str, weights: np.ndarray) -> np.ndarray:
         weights = np.asarray(weights)
         validate_weights(weights)
+        if name == "dialogsum":
+            return self._score_dialogsum(weights)
+        if name not in {"date", "color"}:
+            raise ValueError(f"Unknown LoRAHub oracle task: {name}")
         if name not in self.inputs:
             examples = bbh_examples(self.bbh, name)
             if self.model is None:
