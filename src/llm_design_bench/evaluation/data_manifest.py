@@ -510,4 +510,5 @@ def make_frozen_data_recipes_task_spec(
         category_display_name="Data Mixture",
         trial_factory=trial_factory,
         normalization_reference_id=f"llmdm_{bundle.manifest_id}_full_logged",
+        evaluator_id=bundle.manifest_id,
     )

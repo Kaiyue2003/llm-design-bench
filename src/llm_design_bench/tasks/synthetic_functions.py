@@ -156,7 +156,9 @@ class SyntheticFunctionTask:
         )
 
     def validate(self, batch: CandidateBatch) -> None:
-        designs = np.asarray(batch.mixtures, dtype=float)
+        self._validate_designs(np.asarray(batch.mixtures, dtype=float))
+
+    def _validate_designs(self, designs: np.ndarray) -> None:
         if designs.ndim != 2 or designs.shape[1] != self.mixture_dim:
             raise ValueError(f"designs must have shape (n, {self.mixture_dim})")
         lower = self.design_bounds[:, 0]
@@ -167,8 +169,13 @@ class SyntheticFunctionTask:
             raise ValueError("designs are outside the task bounds")
 
     def predict(self, batch: CandidateBatch) -> np.ndarray:
-        self.validate(batch)
-        return -self.objective(batch.mixtures)
+        return self.evaluate(batch.mixtures)
+
+    def evaluate(self, designs: np.ndarray) -> np.ndarray:
+        """Evaluate box designs directly, without a model scale or training steps."""
+        designs = np.asarray(designs, dtype=float)
+        self._validate_designs(designs)
+        return -self.objective(designs)
 
     def objective(self, designs: np.ndarray) -> np.ndarray:
         designs = np.asarray(designs, dtype=float)

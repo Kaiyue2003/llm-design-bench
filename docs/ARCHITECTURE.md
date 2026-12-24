@@ -3,6 +3,16 @@
 The benchmark separates method-visible data from evaluator-only state. This is
 the central reproducibility and leakage-prevention rule.
 
+All tasks implement [BenchmarkTask](TASK_API.md). A registry factory binds a
+dataset or manifest to a task. The shared runner checks method IDs and run
+settings before handing off to the appropriate backend. Continuous tasks use
+`BenchmarkTaskSpec` and the paired-seed runner below. `MemoryTask` uses sanitized
+training examples, label-free queries and audited replay of discrete decisions.
+Each backend saves submissions before scoring. Only the evaluator owns hidden
+outcomes and references.
+
+## Continuous optimization
+
 ```text
 task adapter -> frozen visible manifest -> OfflineProblem
                                               |

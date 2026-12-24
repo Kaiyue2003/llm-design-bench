@@ -7,6 +7,31 @@ are evaluated by the separate
 workflow does not pre-train new LLMs. Every task exposes maximization utility:
 for cross-entropy, `utility = -loss`.
 
+## Task API
+
+Use `llm-design-bench tasks` to list registered task names without opening any
+datasets. The same Python interface runs continuous optimization and memory
+selection with their respective evaluation rules.
+
+```python
+from llm_design_bench import make_task, run_task
+
+task = make_task("synthetic-ackley", logged_samples=32)
+report = run_task(
+    task, methods=("random_search", "sobol"), seeds=(0,),
+    candidate_budget=4, experiment_id="example", results_dir="results/ackley-demo",
+)
+print(report.summary)
+```
+
+For a self-contained memory example, run
+`python examples/memory_quickstart.py results/memory-demo` from a source checkout
+with a fresh output directory. It verifies saved decisions and resume on invented
+data. See the [task interface and registration guide](docs/TASK_API.md) and
+[real memory data requirements](docs/MEMORY_RETRIEVAL.md).
+Numerical runs via this convenience API are exploratory. The formal LLM-DM
+workflow below still requires a frozen plan and matching pilots.
+
 ## One formal workflow
 
 `llm-design-bench` is the default frozen LLM-DM entry point.
