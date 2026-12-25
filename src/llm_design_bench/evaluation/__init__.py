@@ -12,6 +12,7 @@ from llm_design_bench.evaluation.seed_runner import (
 )
 from llm_design_bench.evaluation.task_specs import (
     make_data_recipes_task_spec,
+    make_lorahub_task_spec,
     make_synthetic_task_spec,
 )
 from llm_design_bench.evaluation.unified_report import (
@@ -37,6 +38,7 @@ __all__ = [
     "UnifiedBenchmarkResult",
     "aggregate_d_best",
     "make_data_recipes_task_spec",
+    "make_lorahub_task_spec",
     "make_synthetic_task_spec",
     "reference_normalize",
     "render_seed_summary_latex",

@@ -7,6 +7,7 @@ import torch
 
 from llm_design_bench.evaluation.data_manifest import stratified_percentile_mask
 from llm_design_bench.evaluation.logged_data import LoggedDatasetView
+from llm_design_bench.evaluation.lorahub_manifest import verify_lorahub
 from llm_design_bench.evaluation.unified_report import (
     BenchmarkTaskSpec,
     BenchmarkTrial,
@@ -16,6 +17,13 @@ from llm_design_bench.tasks.data_recipes import (
     DOMAIN_ORDER,
     MODEL_SCALE_LABELS,
     DataRecipesTask,
+)
+from llm_design_bench.tasks.lorahub import (
+    BUNDLED_SHA256,
+    LoRAHubTask,
+    Oracle,
+    bottom40,
+    normalize_accuracy,
 )
 from llm_design_bench.tasks.synthetic_functions import (
     CATEGORY_DISPLAY_NAMES,
@@ -178,4 +186,55 @@ def make_data_recipes_task_spec(
         category_display_name="Data Mixture",
         trial_factory=trial_factory,
         normalization_reference_id=f"data_recipes_metric_{metric_index}_full_logged",
+    )
+
+
+class _AccuracyEvaluator:
+    """The shared runner needs raw utility to report both accuracy and refnorm."""
+
+    def __init__(self, task: LoRAHubTask):
+        self.task = task
+
+    def at_target_fidelity(self, designs: np.ndarray) -> CandidateBatch:
+        return self.task.at_target_fidelity(designs)
+
+    def predict(self, batch: CandidateBatch) -> np.ndarray:
+        return self.task.accuracy(batch)
+
+
+def make_lorahub_task_spec(
+    task: str, *, data_root: str | Path | None = None, oracle: Oracle
+) -> BenchmarkTaskSpec:
+    """Use a frozen, seed-independent visible split and a raw-accuracy oracle."""
+    root = Path(data_root).expanduser().resolve() if data_root is not None else None
+    identity = BUNDLED_SHA256 if root is None else verify_lorahub(root)
+    adapter = LoRAHubTask(task, data_root=root, oracle=oracle)
+    raw = adapter.reference()
+    ids, stats = bottom40(raw, discrete_questions=adapter.spec.discrete_questions)
+    if not np.array_equal(adapter.logged_y, normalize_accuracy(raw[ids], raw)):
+        raise ValueError("Visible utility does not match the full reference")
+    problem = OfflineProblem.from_task(
+        adapter,
+        dtype=torch.float64,
+        metadata=ProblemMetadata(
+            task_name=adapter.name,
+            objective_name=adapter.metric.name,
+            source="lorahub",
+            extra={"training_utility_transform": "reference_minmax"},
+        ),
+    )
+    trial = BenchmarkTrial(
+        evaluator_task=_AccuracyEvaluator(adapter),
+        problem=problem,
+        reference_utility=raw,
+        d_best_utility=stats["cutoff"],
+    )
+    return BenchmarkTaskSpec(
+        task_id=adapter.name,
+        display_name=adapter.display_name,
+        suite="lorahub",
+        category=adapter.category,
+        category_display_name=adapter.category_display_name,
+        trial_factory=lambda seed: trial,
+        normalization_reference_id=f"{adapter.name}_full_{identity}",
     )

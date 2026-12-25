@@ -36,7 +36,8 @@ dependencies = [
     "scikit-learn>=1.4",
     "scipy>=1.11",
     "seaborn>=0.13",
-    "torch>=2.2",
+    # linear_operator 0.6.1 still imports torch.jit.script.
+    "torch>=2.2,<2.16",
     "typer>=0.12",
 ]
 
@@ -46,6 +47,14 @@ Repository = "https://github.com/Kaiyue2003/llm-design-bench"
 Issues = "https://github.com/Kaiyue2003/llm-design-bench/issues"
 
 [project.optional-dependencies]
+lorahub = [
+    "transformers==4.50.3",
+    "huggingface-hub==0.29.3",
+    "peft==0.14.0",
+    "accelerate==1.4.0",
+    "sentencepiece==0.2.0",
+    "rouge-score==0.1.2",
+]
 dev = [
     "build>=1.2",
     "pytest>=9.0.3",
@@ -66,7 +75,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-llm_design_bench = ["py.typed"]
+llm_design_bench = ["py.typed", "tasks/lorahub_assets.json", "tasks/lorahub_10k.npz"]
 
 [dependency-groups]
 dev = [

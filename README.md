@@ -7,6 +7,13 @@ are evaluated by the separate
 workflow does not pre-train new LLMs. Every task exposes maximization utility:
 for cross-entropy, `utility = -loss`.
 
+[LoRAHub Date, Color and DialogSum](docs/LORAHUB.md) use the same offline method API
+and result reports. The package includes 10,000 measured designs.
+`OfflineProblem.from_task(make("lorahub-date"))`,
+`OfflineProblem.from_task(make("lorahub-color"))` and
+`OfflineProblem.from_task(make("lorahub-dialogsum"))` each select the lowest
+4,000 scores for that task. Offline training requires no model downloads.
+
 ## One formal workflow
 
 `llm-design-bench` is the default frozen LLM-DM entry point.
