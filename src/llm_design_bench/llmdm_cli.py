@@ -12,13 +12,14 @@ from llm_design_bench.evaluation.data_manifest import (
     prepare_data_manifest,
     save_data_manifest,
 )
-from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
 from llm_design_bench.evaluation.llmdm_protocol import (
+    DOUBLE_METHODS,
     freeze_method_plan,
     load_method_plan,
     run_frozen_experiment,
+    save_method_plan,
 )
-from llm_design_bench.evaluation.method_plan import DOUBLE_METHODS, save_method_plan
+from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
 from llm_design_bench.lorahub_cli import app as lorahub_app
 from llm_design_bench.memory_cli import app as memory_app
 from llm_design_bench.optimizers.registry import get_method_metadata

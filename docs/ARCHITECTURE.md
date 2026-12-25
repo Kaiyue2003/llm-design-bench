@@ -46,8 +46,9 @@ context. All three suites use the same method API.
   `evaluation/task_specs.py` pairs normalized training labels with an evaluator
   that returns raw accuracy for the shared reporting pipeline.
 - `evaluation/lorahub_protocol.py` implements plan freezing and execution.
-  It shares method configuration, seed selection and pilot verification with
-  LLM-DM through `evaluation/method_plan.py`. The CLI delegates to these modules.
+  It uses `evaluation/method_plan.py` for method configuration, seed selection
+  and pilot verification. LLM-DM uses its own protocol in
+  `evaluation/llmdm_protocol.py`. Both protocols call the same benchmark runner.
 
 For methods using preparation, `OfflineTensorDataset` preserves original row indices.
 `split_offline_dataset` uses a dedicated CPU

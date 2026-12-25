@@ -1,4 +1,4 @@
-"""Shared method configuration and pilot checks for frozen offline experiments."""
+"""Method configuration and pilot checks for the frozen LoRAHub protocol."""
 
 from __future__ import annotations
 
