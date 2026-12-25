@@ -207,7 +207,7 @@
   ],
   "dialogsum_dataset": "knkarthick/dialogsum@a968e7aee0602e257935f1321a02e4287f7d5848",
   "dialogsum_test_sha256": "e76d1299c28cb1b21def1c9b2b2caee9ee385609d06b9f1dd800634db39c45a4",
-  "dialogsum_prompt": "Summarize the following dialogue\n{text}\nSummary:",
+  "dialogsum_prompt": "Summarize the following dialogue:\n{text}\nSummary:",
   "dialogsum_input_limit": 1024,
   "dialogsum_output_limit": 128,
   "dialogsum_batch_size": 125

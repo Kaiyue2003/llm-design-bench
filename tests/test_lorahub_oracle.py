@@ -80,6 +80,22 @@ def test_from_question_to_exact_match(name, instruction, monkeypatch, tmp_path):
     assert not kwargs["do_sample"]
 
 
+def test_dialogsum_prompt_matches_10k_test_run(monkeypatch, tmp_path):
+    oracle = BBHOracle(tmp_path, device="cpu")
+    dialogue = "#Person1#: Hello.\n#Person2#: Hi!"
+    monkeypatch.setattr(oracle, "_load_dialogsum", lambda: (["test_0"], [dialogue], [{}]))
+    oracle.tokenizer = Mock()
+    oracle.tokenizer.return_value.input_ids = [[1, 2]]
+
+    oracle._prepare_dialogsum()
+
+    # Pin the measured prompt independently of the oracle's asset manifest.
+    expected = f"Summarize the following dialogue:\n{dialogue}\nSummary:"
+    lengths, batch = oracle.tokenizer.call_args_list
+    assert lengths.args[0] == [expected]
+    assert batch.args[0] == [expected]
+
+
 def test_pinned_assets_and_corruption(tmp_path):
     from llm_design_bench.tasks.lorahub_assets import LOCK, adapter_paths, bbh_examples
 
