@@ -793,7 +793,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.4" },
     { name = "scipy", specifier = ">=1.11" },
     { name = "seaborn", specifier = ">=0.13" },
-    { name = "torch", specifier = ">=2.2" },
+    { name = "torch", specifier = ">=2.2,<2.16" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "typer", specifier = ">=0.12" },
     { name = "wheel", marker = "extra == 'dev'", specifier = ">=0.43" },
