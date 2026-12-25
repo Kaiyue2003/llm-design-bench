@@ -119,8 +119,14 @@ class SeedResultRow(_SeedIdentity, SeedScores, SeedDiagnostics, total=False):
 _Batch = TypeVar("_Batch")
 
 
+class DesignEvaluator(Protocol):
+    """Score an ordered batch of designs without requiring fidelity columns."""
+
+    def evaluate(self, designs: FloatArray) -> FloatArray: ...
+
+
 class SeedEvaluator(Protocol[_Batch]):
-    """Only the evaluator-side operations used by the seed runner."""
+    """Compatibility interface for evaluators which construct fidelity batches."""
 
     def at_target_fidelity(self, designs: NDArray[np.generic]) -> _Batch: ...
 

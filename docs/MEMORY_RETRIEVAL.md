@@ -102,6 +102,31 @@ comparison population, agreed real-data run plans, and any final held-out
 collection remain experimental decisions. The software can now freeze explicit
 baseline run plans; this integration does not choose those real-data settings.
 
+## Shared task entry point
+
+The [task API](TASK_API.md) registers memory retrieval as `memory`. It uses the
+same plans, method restrictions and replay verification as the memory CLI.
+After creating a dataset and a checked manifest as described below, run:
+
+```python
+from llm_design_bench import make_task, run_task
+
+task = make_task("memory", dataset=dataset, manifest=manifest, partition="validation")
+outcomes = run_task(
+    task, methods=task.method_ids, seeds=(0,),
+    experiment_id="memory-dev", results_dir="results/memory-dev",
+)
+for outcome in outcomes:
+    for agent in outcome.report.agents:
+        print(outcome.method_id, agent.agent, agent.metrics.answer_f1, agent.coverage)
+```
+
+The example uses seed 0 for development. The selected partition, methods, seeds
+and input identities are frozen in the saved plan. The task requires CPU and
+one decision per query. Omit `candidate_budget` or set it to 1. A repeated call
+with `resume=True` verifies saved results before reusing them. Use the native
+memory CLI for partial runs or a documented infrastructure retry.
+
 ## Python usage
 
 Install the checkout containing this API using the existing pip instructions.

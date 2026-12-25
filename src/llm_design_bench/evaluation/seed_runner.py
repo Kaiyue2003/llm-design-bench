@@ -48,6 +48,7 @@ from llm_design_bench.evaluation.seed_types import (
     DEFAULT_METHOD_SEEDS as DEFAULT_METHOD_SEEDS,
     DEFAULT_SEED_BENCHMARK_CONFIG as DEFAULT_SEED_BENCHMARK_CONFIG,
     RESULT_SCHEMA_VERSION as RESULT_SCHEMA_VERSION,
+    DesignEvaluator,
     FloatArray,
     MethodSpec as MethodSpec,
     SeedBenchmarkConfig as SeedBenchmarkConfig,
@@ -77,7 +78,7 @@ _Batch = TypeVar("_Batch")
 
 
 def run_method_seed_benchmark(
-    evaluator_task: SeedEvaluator[_Batch],
+    evaluator_task: DesignEvaluator | SeedEvaluator[_Batch],
     problem: OfflineProblem,
     methods: Sequence[MethodSpec | str],
     *,
@@ -107,7 +108,7 @@ def run_method_seed_benchmark(
 
 
 def _run_method_seed_benchmark_unlocked(
-    evaluator_task: SeedEvaluator[_Batch],
+    evaluator_task: DesignEvaluator | SeedEvaluator[_Batch],
     problem: OfflineProblem,
     methods: Sequence[MethodSpec | str],
     *,
@@ -169,7 +170,7 @@ def _run_method_seed_benchmark_unlocked(
 
 
 def _run_seed_attempt(
-    evaluator_task: SeedEvaluator[_Batch],
+    evaluator_task: DesignEvaluator | SeedEvaluator[_Batch],
     problem: OfflineProblem,
     spec: MethodSpec,
     row: SeedResultRow,
@@ -356,7 +357,7 @@ def _persist_candidates(
 
 
 def _evaluate_candidates(
-    evaluator_task: SeedEvaluator[_Batch],
+    evaluator_task: DesignEvaluator | SeedEvaluator[_Batch],
     candidates: FloatArray,
     problem: OfflineProblem,
     attempt: RunAttempt | None,
@@ -364,8 +365,13 @@ def _evaluate_candidates(
     config: SeedBenchmarkConfig,
 ) -> tuple[NDArray[np.float64], bool]:
     evaluation_started = time.perf_counter()
-    candidate_batch = evaluator_task.at_target_fidelity(candidates)
-    utilities = np.asarray(evaluator_task.predict(candidate_batch), dtype=float)
+    evaluate = getattr(evaluator_task, "evaluate", None)
+    if callable(evaluate):
+        values = evaluate(candidates)
+    else:
+        legacy = cast(SeedEvaluator[_Batch], evaluator_task)
+        values = legacy.predict(legacy.at_target_fidelity(candidates))
+    utilities = np.asarray(values, dtype=float)
     _validate_oracle_output(utilities, expected=config.candidate_budget)
     row["evaluation_seconds"] = time.perf_counter() - evaluation_started
     negative_loss = problem.metadata.extra.get("utility_transform") == "negative_loss"
