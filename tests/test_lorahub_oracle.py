@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import numpy as np
 import pytest
@@ -115,6 +115,40 @@ def test_pinned_assets_and_corruption(tmp_path):
             (folder / filename).write_bytes(b"wrong")
     with pytest.raises(ValueError, match="contents or order"):
         adapter_paths(tmp_path)
+
+
+@pytest.mark.parametrize("cache_state", ["complete", "missing", "partial"])
+def test_snapshot_uses_cache_before_downloading(monkeypatch, tmp_path, cache_state):
+    hub = pytest.importorskip("huggingface_hub")
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    from llm_design_bench.tasks.lorahub_assets import snapshot
+
+    repo = "test/adapter"
+    revision = "a" * 40
+    files = ("adapter_config.json", "adapter_model.bin")
+    if cache_state != "missing":
+        (tmp_path / files[0]).touch()
+    if cache_state == "complete":
+        (tmp_path / files[1]).touch()
+
+    def download(repo_id, **kwargs):
+        if kwargs.get("local_files_only"):
+            if cache_state == "missing":
+                raise LocalEntryNotFoundError("No cached revision")
+        else:
+            for name in files:
+                (tmp_path / name).touch()
+        return str(tmp_path)
+
+    downloader = Mock(side_effect=download)
+    monkeypatch.setattr(hub, "snapshot_download", downloader)
+
+    assert snapshot(f"{repo}@{revision}", required_files=files) == tmp_path
+    expected = [call(repo, revision=revision, local_files_only=True)]
+    if cache_state != "complete":
+        expected.append(call(repo, revision=revision, allow_patterns=list(files)))
+    assert downloader.call_args_list == expected
 
 
 @pytest.mark.parametrize("with_lora", [False, True])

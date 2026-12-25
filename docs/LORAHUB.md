@@ -134,9 +134,11 @@ Supply `date_understanding.json`, `reasoning_about_colored_objects.json` and
 the pinned DialogSum `test.csv` in the evaluator directory. The DialogSum file
 may be named `dialogsum_test.csv` or placed at `dialogsum/test.csv`. The [asset manifest](../src/llm_design_bench/tasks/lorahub_assets.json)
 lists the BBH source URL and checksums, base model revision and adapter order.
-The base model and 196 adapters come from the local Hugging Face cache.
-Use `--adapter-root` to point to the staged `lorahub-part-*`
-directories instead. The oracle validates adapter contents and BBH checksums,
+The oracle first checks the local Hugging Face cache for the pinned base model
+and 196 adapters. On a cache miss it downloads the required files from
+Hugging Face. For offline runs, populate the cache in advance or use
+`--adapter-root` to supply staged `lorahub-part-*` directories and cache the
+base model. The oracle validates adapter contents and BBH checksums,
 reuses the loaded model and tokenized questions, mixes the A and B factors
 for every candidate, and generates all answers again. It has no score
 lookup or fallback. The fixed context is `[1, 1]`.

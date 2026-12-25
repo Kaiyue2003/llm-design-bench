@@ -9,6 +9,16 @@ from llm_design_bench.tasks.lorahub import DIMENSION, LORAHUB_TASKS, QUESTIONS
 ASSET_FILE = Path(__file__).with_name("lorahub_assets.json")
 LOCK = json.loads(ASSET_FILE.read_bytes())
 PART_SIZE = 25
+_BASE_FILES = (
+    "config.json",
+    "generation_config.json",
+    "special_tokens_map.json",
+    "spiece.model",
+    "tokenizer_config.json",
+    "tokenizer.json",
+)
+_BASE_WEIGHTS = ("model.safetensors", "pytorch_model.bin")
+_ADAPTER_FILES = ("adapter_model.bin", "adapter_config.json")
 
 
 def digest(path: Path) -> str:
@@ -16,11 +26,42 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def snapshot(ref: str) -> Path:
+def snapshot(
+    ref: str, *, required_files: tuple[str, ...], weight_files: tuple[str, ...] = ()
+) -> Path:
+    """Reuse a complete cached snapshot or fetch the needed files at its revision."""
     from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
 
     repo, revision = ref.split("@")
-    return Path(snapshot_download(repo, revision=revision, local_files_only=True))
+
+    def complete(path: Path) -> bool:
+        return all((path / name).is_file() for name in required_files) and (
+            not weight_files or any((path / name).is_file() for name in weight_files)
+        )
+
+    try:
+        path = Path(snapshot_download(repo, revision=revision, local_files_only=True))
+    except LocalEntryNotFoundError:
+        pass
+    else:
+        if complete(path):
+            return path
+
+    path = Path(
+        snapshot_download(
+            repo,
+            revision=revision,
+            allow_patterns=[*required_files, *weight_files[:1]],
+        )
+    )
+    if not complete(path):
+        raise FileNotFoundError(f"Incomplete Hugging Face snapshot for {ref}: {path}")
+    return path
+
+
+def base_model_path() -> Path:
+    return snapshot(LOCK["base"], required_files=_BASE_FILES, weight_files=_BASE_WEIGHTS)
 
 
 def adapter_paths(root: Path | None) -> list[Path]:
@@ -32,10 +73,10 @@ def adapter_paths(root: Path | None) -> list[Path]:
     checksum = hashlib.sha256()
     for i, ref in enumerate(refs):
         if root is None:
-            path = snapshot(ref)
+            path = snapshot(ref, required_files=_ADAPTER_FILES)
         else:
             path = root / f"lorahub-part-{i // PART_SIZE:02d}" / f"{i:03d}"
-        for name in ("adapter_model.bin", "adapter_config.json"):
+        for name in _ADAPTER_FILES:
             checksum.update(digest(path / name).encode())
         paths.append(path)
     if checksum.hexdigest() != LOCK["adapter_files_sha256"]:

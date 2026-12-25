@@ -15,9 +15,9 @@ from llm_design_bench.tasks.lorahub import (
 from llm_design_bench.tasks.lorahub_assets import (
     LOCK,
     adapter_paths,
+    base_model_path,
     bbh_examples,
     digest,
-    snapshot,
 )
 
 PROMPTS = {
@@ -171,7 +171,7 @@ class BBHOracle:
         if transformers.__version__ != "4.50.3":
             raise RuntimeError("Use transformers==4.50.3 for the verified T5 padding masks")
         paths = adapter_paths(self.adapter_root)
-        root = snapshot(LOCK["base"])
+        root = base_model_path()
         self.tokenizer = AutoTokenizer.from_pretrained(
             root, local_files_only=True, truncation_side="right"
         )
