@@ -8,6 +8,7 @@ normalization are written once and reused by every shard.
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
 import os
@@ -22,22 +23,27 @@ from datasets import Dataset, load_dataset
 from transformers import Qwen3ForCausalLM
 from trl import GRPOTrainer
 
-PROTOCOL = "uf7d-v1.2"
-PROMPT_SELECTION_SEED = 42
+PROTOCOL = "uf7d-v1.7"
+PROMPT_SELECTION_SEED = 50042
 X_SAMPLING_SEED = 43
 TRAIN_SEED = 102027
 ORDER_SEED = 102027
-ROLLOUT_SEED = 2027
-MODEL_ID = "Qwen/Qwen3-1.7B"
+MODEL_ID = "Qwen/Qwen3-0.6B"
 REWARD_ID = "RLHFlow/ArmoRM-Llama3-8B-v0.1"
 UF_ID = "openbmb/UltraFeedback"
+UF_REVISION = "40b436560ca83a8dba36114c22ab3c66e43f6d5e"
+MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+REWARD_REVISION = "eb2676d20da2f2d41082289d23c59b9f7427f955"
 SOURCES = ("sharegpt", "ultrachat", "truthful_qa", "false_qa")
-SOURCE_QUOTA = 500
+SOURCE_QUOTA = 125
+TRAIN_COUNT = len(SOURCES) * SOURCE_QUOTA
 N_X = 512
 N_D = 7
 GROUP_SIZE = 8
-ACCUMULATION = 32
-PROMPTS_PER_STEP = ACCUMULATION // GROUP_SIZE
+PROMPTS_PER_STEP = 5
+ACCUMULATION = GROUP_SIZE * PROMPTS_PER_STEP
+PROMPT_HASH = "05ebd991c627f88192a01a9a6766aec0c0ff888fb5d60713f64d885ffd2a36a1"
+NORMALIZATION_HASH = "f5545f15c7d606d4f85cd58bb2d9702d6c1078a22a35987b47eb6e23a8a38334"
 MAX_REWARD_LENGTH = 4096
 
 # ArmoRM-Llama3-8B-v0.1 objective order.  Index 5 is the aggregate
@@ -70,54 +76,11 @@ def digest(obj: Any) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
-def response_seed(step: int, prompt_id: int, member: int) -> int:
-    seq = np.random.SeedSequence([ROLLOUT_SEED, 21, step, prompt_id, member])
-    return int(seq.generate_state(1, dtype=np.uint32)[0])
-
-
 def schedule(n: int) -> list[dict]:
     if n <= 0 or n % PROMPTS_PER_STEP:
-        raise ValueError("Need complete groups of four prompts")
-    # Reproduce the original x0 sampler order explicitly, before TRL batching.
+        raise ValueError("Need complete groups of five prompts")
     generator = torch.Generator(device="cpu").manual_seed(ORDER_SEED)
-    order = torch.randperm(n, generator=generator, device="cpu").tolist()
-    return [
-        {"prompt_id": pid, "seeds": [response_seed(i // PROMPTS_PER_STEP, pid, k)
-                                     for k in range(GROUP_SIZE)]}
-        for i, pid in enumerate(order)
-    ]
-
-
-class ResponseSampler:
-    """One independent stream per response, with all rows still decoded in parallel."""
-
-    def __init__(self, seeds, length, device):
-        draws = [np.random.Generator(np.random.PCG64(s)).random(length, dtype=np.float32)
-                 for s in seeds]
-        self.draws = torch.from_numpy(np.stack(draws, axis=1)).to(device)
-        self.position = 0
-
-    def __call__(self, input_ids, scores):
-        # Called after temperature, top-k and top-p. Draw from the filtered
-        # distribution and leave only that token for HF's multinomial step.
-        if scores.shape[0] != self.draws.shape[1]:
-            raise RuntimeError("Rollout batch changed during decoding")
-        cdf = scores.float().softmax(dim=-1).cumsum(dim=-1)
-        u = self.draws[self.position, :, None]
-        self.position += 1
-        target = u * cdf[:, -1:]
-        token = torch.searchsorted(cdf, target, right=True)
-        return torch.full_like(scores, -torch.inf).scatter_(1, token, 0.0)
-
-
-class SeededQwen3(Qwen3ForCausalLM):
-    response_sampler = None
-
-    def _get_logits_processor(self, *args, **kwargs):
-        processors = super()._get_logits_processor(*args, **kwargs)
-        if self.response_sampler is not None:
-            processors.append(self.response_sampler)
-        return processors
+    return [{"prompt_id": pid} for pid in torch.randperm(n, generator=generator).tolist()]
 
 
 class FixedGRPOTrainer(GRPOTrainer):
@@ -136,33 +99,18 @@ class FixedGRPOTrainer(GRPOTrainer):
         step = self.state.global_step
         first = step * PROMPTS_PER_STEP
         batch = self.plan[first:first + PROMPTS_PER_STEP]
-        expected = [row["prompt_id"] for row in batch for _ in row["seeds"]]
+        expected = [row["prompt_id"] for row in batch for _ in range(GROUP_SIZE)]
         if len(batch) != PROMPTS_PER_STEP or [row["prompt_id"] for row in inputs] != expected:
             raise RuntimeError(f"Unexpected GRPO prompt order at step {step}")
-        policy = self.accelerator.unwrap_model(self.model).get_base_model()
-        seeds = [s for row in batch for s in row["seeds"]]
-        sampler = ResponseSampler(seeds, self.max_completion_length, self.accelerator.device)
-        # Isolate generation RNG from LoRA dropout even when EOS lengths vary.
-        with torch.random.fork_rng():
-            torch.manual_seed(ROLLOUT_SEED + step)
-            policy.response_sampler = sampler
-            try:
-                result = super()._generate_and_score_completions(inputs)
-            finally:
-                policy.response_sampler = None
-        if sampler.position != result["completion_ids"].shape[1] or not sampler.position:
-            raise RuntimeError("Transformers did not use the scheduled response sampler")
-        return result
-
-    def _prepare_inputs(self, inputs):
-        microstep = self._step
-        result = super()._prepare_inputs(inputs)
-        # Different padded lengths can otherwise shift subsequent dropout draws.
-        torch.manual_seed(TRAIN_SEED + microstep)
-        return result
+        return super()._generate_and_score_completions(inputs)
 
 
 def build_x() -> np.ndarray:
+    frozen = Path(__file__).resolve().parent.parent / "x.npy"
+    if frozen.is_file():
+        if hashlib.sha256(frozen.read_bytes()).hexdigest() != "b048906299e1553d4bb99e059fc9a7a0f3d189da4954a2cfa87de215ed1b5e09":
+            raise ValueError("Unexpected frozen weight table")
+        return np.load(frozen, allow_pickle=False)
     rng = np.random.default_rng(X_SAMPLING_SEED)
     points: list[np.ndarray] = []
     points.extend(np.eye(N_D, dtype=np.float64))
@@ -199,19 +147,18 @@ def is_code_prompt(text: str) -> bool:
     return any(n in t for n in needles)
 
 
-def select_prompts(limit: int | None = None) -> list[dict[str, Any]]:
+def eligible_rows():
     # MCP jobs run with HF offline mode.  The job declaration pre-caches this
     # dataset, so resolve its local snapshot instead of asking datasets to
     # contact the Hub by repo id.
     from huggingface_hub import snapshot_download
-    local_dataset = snapshot_download(UF_ID, repo_type="dataset", local_files_only=True)
+    local_dataset = snapshot_download(UF_ID, repo_type="dataset", revision=UF_REVISION, local_files_only=True)
     ds = load_dataset(local_dataset, split="train")
-    buckets: dict[str, list[dict[str, Any]]] = {s: [] for s in SOURCES}
     for row in ds:
         raw_source = str(row.get("source", "")).lower()
         # Collapse version suffixes only for the four selected sources.
         source = next((s for s in SOURCES if raw_source == s or raw_source.startswith(s + "_")), raw_source)
-        if source not in buckets:
+        if source not in SOURCES:
             continue
         prompt = row.get("instruction", row.get("prompt", ""))
         prompt = str(prompt)
@@ -220,8 +167,13 @@ def select_prompts(limit: int | None = None) -> list[dict[str, Any]]:
             continue
         item = {"prompt": prompt, "source": source, "completions": completions[:4]}
         if not is_code_prompt(prompt):
-            buckets[source].append(item)
-    quota = SOURCE_QUOTA if limit is None else limit // len(SOURCES)
+            yield item
+
+
+def select_prompts(quota: int) -> list[dict[str, Any]]:
+    buckets: dict[str, list[dict[str, Any]]] = {s: [] for s in SOURCES}
+    for item in eligible_rows():
+        buckets[item["source"]].append(item)
     rng = np.random.default_rng(PROMPT_SELECTION_SEED)
     chosen: list[dict[str, Any]] = []
     for source in SOURCES:
@@ -229,13 +181,18 @@ def select_prompts(limit: int | None = None) -> list[dict[str, Any]]:
             raise RuntimeError(f"source={source} has only {len(buckets[source])} eligible rows, need {quota}")
         order = rng.permutation(len(buckets[source]))[:quota]
         chosen.extend(buckets[source][int(i)] for i in order)
-    if limit is not None:
-        chosen = chosen[:limit]
-    assert len(chosen) == (SOURCE_QUOTA * len(SOURCES) if limit is None else limit)
     for i, row in enumerate(chosen):
         row["prompt_id"] = i
         row["completions"] = [completion_text(c) for c in row["completions"]]
     return chosen
+
+
+def validate_prompts(prompts, n):
+    expected = [s for s in SOURCES for _ in range(n // len(SOURCES))]
+    if ([p["source"] for p in prompts] != expected
+            or [p["prompt_id"] for p in prompts] != list(range(n))
+            or any(len(p["completions"]) != 4 for p in prompts)):
+        raise ValueError("Unexpected prompt sources, IDs or calibration counts")
 
 
 class Armo7D:
@@ -243,11 +200,11 @@ class Armo7D:
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         self.device = device
-        self.tokenizer = AutoTokenizer.from_pretrained(REWARD_ID, trust_remote_code=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(REWARD_ID, revision=REWARD_REVISION, trust_remote_code=True)
         rm_device_map = "auto" if torch.cuda.is_available() else None
         rm_max_memory = {0: "24GiB", "cpu": "96GiB"} if torch.cuda.is_available() else None
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            REWARD_ID,
+            REWARD_ID, revision=REWARD_REVISION,
             trust_remote_code=True,
             torch_dtype=torch.bfloat16,
             device_map=rm_device_map,
@@ -335,11 +292,11 @@ def run_x(record: dict, prompts: list[dict[str, Any]], plan: list[dict], reward:
 
     x = np.asarray(record["x"])
     seed_all(TRAIN_SEED)
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = SeededQwen3.from_pretrained(
-        MODEL_ID, torch_dtype=torch.bfloat16, device_map="auto",
+    model = Qwen3ForCausalLM.from_pretrained(
+        MODEL_ID, revision=MODEL_REVISION, torch_dtype=torch.bfloat16, device_map="auto",
     )
     rows = Dataset.from_list([
         {"prompt": tokenizer.apply_chat_template(
@@ -391,35 +348,60 @@ def freeze_json(path: Path, value: Any) -> None:
         json.dump(value, f, ensure_ascii=False, indent=2)
 
 
-def prepare_schedule(root: Path, limit: int | None, reuse: bool):
+def reuse_v16(source: Path, plan: list[dict]):
+    """Import frozen inputs only. A v1.6 policy or training config is never resumed."""
+    prompts = json.loads((source / "prompt_manifest.json").read_text(encoding="utf-8"))
+    old = json.loads((source / "schedule.json").read_text(encoding="utf-8"))
+    norm = (source / "reward_normalization.npz").read_bytes()
+    if (old["protocol"] != "uf7d-v1.6" or old["prompt_hash"] != PROMPT_HASH
+            or digest(prompts) != PROMPT_HASH or hashlib.sha256(norm).hexdigest() != NORMALIZATION_HASH
+            or [item["prompt_id"] for item in old["order"]] != [item["prompt_id"] for item in plan]):
+        raise ValueError("Expected the original 500 prompts, order and ArmoRM normalization")
+    return prompts, norm
+
+
+def prepare_schedule(root: Path, limit: int | None, reuse: bool, v16: Path | None = None):
     manifest = root / "prompt_manifest.json"
-    if reuse and not manifest.is_file():
+    if (reuse or (root / "schedule.json").exists()) and not manifest.is_file():
         raise FileNotFoundError(manifest)
     if not (root / "schedule.json").exists() and (reuse or manifest.exists()
             or (root / "reward_normalization.npz").exists() or any(root.glob("x_*/run.json"))):
-        raise ValueError(f"Missing v1.2 schedule in {root}. Keep legacy results separate.")
-    prompts = (json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists()
-               else select_prompts(limit))
-    n = limit or len(SOURCES) * SOURCE_QUOTA
-    if len(prompts) != n or [p["prompt_id"] for p in prompts] != list(range(n)):
-        raise ValueError("Prompt count or IDs differ from the requested workload")
+        raise ValueError(f"Missing {PROTOCOL} schedule in {root}. Keep legacy results separate.")
+    n = TRAIN_COUNT if limit is None else limit
     plan = schedule(n)
+    if v16 is not None:
+        prompts, norm = reuse_v16(v16, plan)
+    else:
+        prompts = (json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists()
+                   else select_prompts(n // len(SOURCES)))
+    validate_prompts(prompts, n)
     meta = dict(protocol=PROTOCOL, seed=TRAIN_SEED, order_seed=ORDER_SEED,
-                rollout_seed=ROLLOUT_SEED, prompt_selection_seed=PROMPT_SELECTION_SEED,
+                sampling="transformers_native", prompts_per_step=PROMPTS_PER_STEP,
+                prompt_selection_seed=PROMPT_SELECTION_SEED,
                 x_sampling_seed=X_SAMPLING_SEED, prompt_hash=digest(prompts),
+                calibration_hash=digest(prompts), calibration_count=n,
                 schedule_hash=digest(plan), model=MODEL_ID, reward_model=REWARD_ID,
                 prompt_count=n, responses_per_prompt=GROUP_SIZE)
     root.mkdir(parents=True, exist_ok=True)
+    freeze_json(manifest, prompts)
     freeze_json(root / "schedule.json", {**meta, "order": plan})
-    if not manifest.exists():
-        freeze_json(manifest, prompts)
+    if v16 is not None:
+        target = root / "reward_normalization.npz"
+        if target.exists():
+            if target.read_bytes() != norm:
+                raise ValueError("Conflicting ArmoRM normalization in output directory")
+        else:
+            with target.open("xb") as f:
+                f.write(norm)
     return prompts, plan, meta
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--output-dir", type=Path, required=True)
-    ap.add_argument("--assets-dir", type=Path, help="Reuse an existing v1.2 workload and calibration")
+    inputs = ap.add_mutually_exclusive_group()
+    inputs.add_argument("--reuse-v16", type=Path, help="Reuse the frozen v1.6 prompts, order and calibration")
+    inputs.add_argument("--assets-dir", type=Path, help=f"Reuse an existing {PROTOCOL} workload and calibration")
     ap.add_argument("--x-start", type=int, default=0)
     ap.add_argument("--x-end", type=int, default=N_X)
     ap.add_argument("--prompt-limit", type=int, default=None)
@@ -429,9 +411,9 @@ def main() -> None:
     args = ap.parse_args()
     if not (0 <= args.x_start < args.x_end <= N_X):
         raise ValueError("invalid x shard")
-    n = len(SOURCES) * SOURCE_QUOTA if args.prompt_limit is None else args.prompt_limit
-    if n <= 0 or n > len(SOURCES) * SOURCE_QUOTA or n % len(SOURCES):
-        ap.error("--prompt-limit must be a positive multiple of four up to 2000")
+    n = TRAIN_COUNT if args.prompt_limit is None else args.prompt_limit
+    if n <= 0 or n > TRAIN_COUNT or n % len(SOURCES) or n % PROMPTS_PER_STEP:
+        ap.error(f"--prompt-limit must be a positive multiple of 20 up to {TRAIN_COUNT}")
     if args.max_steps is not None and not 1 <= args.max_steps <= n // PROMPTS_PER_STEP:
         ap.error("--max-steps must fit in one epoch")
     for package, pinned in (("trl", "0.17.0"), ("transformers", "4.51.3")):
@@ -443,7 +425,7 @@ def main() -> None:
     seed_all(TRAIN_SEED)
     xs = build_x()
     assets = args.assets_dir or args.output_dir
-    prompts, plan, meta = prepare_schedule(assets, args.prompt_limit, args.assets_dir is not None)
+    prompts, plan, meta = prepare_schedule(assets, args.prompt_limit, args.assets_dir is not None, args.reuse_v16)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     x_path = args.output_dir / "x.npy"
     if x_path.exists():
@@ -451,7 +433,7 @@ def main() -> None:
             raise ValueError("Incompatible x table")
     else:
         np.save(x_path, xs)
-    if args.dry_run:
+    if args.dry_run and not args.reuse_v16:
         print(json.dumps({**meta, "x_shape": list(xs.shape), "prompt_count": n, "shard": [args.x_start, args.x_end]}))
         return
     norm_path = assets / "reward_normalization.npz"
@@ -469,6 +451,9 @@ def main() -> None:
         if source != meta:
             raise ValueError("Shared training configuration or calibration differs from the original shard")
     freeze_json(args.output_dir / "training_config.json", meta)
+    print("UF7D_CONFIG", json.dumps(meta, sort_keys=True), flush=True)
+    if args.dry_run:
+        return
     for x_id in range(args.x_start, args.x_end):
         out = args.output_dir / f"x_{x_id:04d}"
         record = {**meta, "x_id": x_id, "x": xs[x_id].tolist()}
@@ -481,7 +466,11 @@ def main() -> None:
             reward = Armo7D(args.device)
             reward.load_norm(norm_path)
         out.mkdir(parents=True, exist_ok=True)
+        print("UF7D_START", x_id, flush=True)
         run_x(record, prompts, plan, reward, out)
+        gc.collect()
+        torch.cuda.empty_cache()
+        print("UF7D_DONE", x_id, flush=True)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 # UltraFeedback 7D GRPO Reward-Reweighting Offline BBO Benchmark
 
-**Version:** v1.2
+**Version:** uf7d-v1.8 (Skywork evaluation) with uf7d-v1.7 GRPO training
 **Status:** Frozen task specification
 **Task type:** Offline black-box optimization over reward weights
 
 This task studies whether black-box optimization can search reward-weight configurations that produce policies with high external quality under a fixed GRPO post-training recipe.
 
-The outer problem is offline BBO. The policy-training procedure used to generate each observed (x, y) pair is GRPO. After the table is built, BBO methods only receive the offline records and do not call the policy, reward model, or AlpacaEval.
+The outer problem is offline BBO. The policy-training procedure used to generate each observed (x, y) pair is GRPO. After the table is built, BBO methods only receive the offline records and do not call the policy or either reward model.
 
 ## 1. Final task definition
 
@@ -17,7 +17,7 @@ x=w=(w_1,\ldots,w_7)\in\Delta^6
 \]
 
 \[
-y(w)=\operatorname{LCWinRate}_{\text{AlpacaEval 2.0}}(\pi_w)
+y(w)=\frac{1}{200}\sum_{q\in Q_{\mathrm{held}}} R_{\mathrm{Skywork}}(q,\pi_w(q))
 \]
 
 Here, π_w is trained from the same initial policy with GRPO under the weighted reward defined by w.
@@ -30,9 +30,8 @@ Reference implementation is in `scripts/run_uf7d_grpo.py`. It constructs the
 deterministic 512-point simplex, selects the fixed UltraFeedback manifest,
 calibrates ArmoRM once, and runs one shard of GRPO per invocation. Use
 `--x-start` and `--x-end` to partition the 512 points. The companion
-`scripts/generate_alpacaeval_candidates.py` generates fixed Qwen3 outputs for
-the released AlpacaEval 2.0 prompt manifest. The official AlpacaEval evaluator
-then supplies the length-controlled win-rate y labels.
+`scripts/evaluate_uf7d.py` freezes 200 held-out instructions, generates one answer
+per prompt, scores each answer locally with Skywork and exports the offline table.
 
 ## 1.1 Frozen oracle
 
@@ -42,11 +41,11 @@ The benchmark uses one fixed oracle for every BBO algorithm. Define the oracle a
 \mathcal O(x;\mathcal C)=y
 \]
 
-where the fixed configuration \(\mathcal C\) includes the policy checkpoint, GRPO implementation and hyperparameters, UltraFeedback prompt manifest, seven reward-head normalization file, seed derivation, decoding settings, AlpacaEval prompt manifest, evaluator configuration, and software environment.
+where the fixed configuration \(\mathcal C\) includes the policy checkpoint, GRPO implementation and hyperparameters, UltraFeedback prompt manifest, seven reward-head normalization file, seed derivation, decoding settings, UltraFeedback held-out manifest, evaluator configuration, and software environment.
 
 All BBO algorithms use the same released `(x, y)` table. They do not retrain a policy, change the prompt workload, select new seeds, change the reward model, or call a different evaluator. Auxiliary fields such as `proxy_reward` and `hack_gap` are excluded from the BBO input interface.
 
-The release must contain one `oracle_manifest_hash` covering every file that defines the frozen oracle configuration C. AlpacaEval judge outputs are cached during oracle construction. The BBO evaluation stage never calls a live evaluator. A change to any oracle component creates a new benchmark version and must be stored separately from earlier records.
+The release must contain one `oracle_manifest_hash` covering every file that defines the frozen oracle configuration C. Skywork outputs are cached during oracle construction. The BBO evaluation stage never calls a live evaluator. A change to any oracle component creates a new benchmark version and must be stored separately from earlier records.
 
 ## 1.2 BBO method seeds are separate from the oracle
 
@@ -59,27 +58,28 @@ pilot method seed: 0
 formal method seeds: [38, 39, 40, 41, 42, 43, 44, 45]
 ~~~
 
-The formal method seeds are paired across methods: every method is run once with seed 38, once with seed 39, and so on. They do not regenerate UltraFeedback prompts, retrain the policy oracle, change the AlpacaEval evaluator, or alter any `y` label. The frozen offline table is the only oracle interface exposed to the method. Report the per-seed result first, then the mean, sample standard deviation, and standard error across the eight formal seeds.
+The formal method seeds are paired across methods: every method is run once with seed 38, once with seed 39, and so on. They do not regenerate UltraFeedback prompts, retrain the policy oracle, change the Skywork evaluator, or alter any `y` label. The frozen offline table is the only oracle interface exposed to the method. Report the per-seed result first, then the mean, sample standard deviation, and standard error across the eight formal seeds.
 
-The policy-training and rollout seeds defined later in this document belong to oracle construction. They are frozen in the released table and are not controlled by the BBO method seed.
+The policy-training and prompt order seeds defined later in this document belong to oracle construction. They are frozen in the released table and are not controlled by the BBO method seed.
 
 ## 2. Fixed assets
 
 | Component | Frozen choice |
 |---|---|
-| Policy model | Qwen/Qwen3-1.7B |
+| Policy model | Qwen/Qwen3-0.6B |
 | Policy mode | enable_thinking=False for training and evaluation |
 | Reward model | RLHFlow/ArmoRM-Llama3-8B-v0.1 |
 | Policy-training method | GRPO |
-| Policy-training prompts | 2,000 prompts from openbmb/UltraFeedback, 500 from each of sharegpt, ultrachat, truthful_qa, and false_qa |
+| Policy-training prompts | 500 prompts from openbmb/UltraFeedback, 125 from each of sharegpt, ultrachat, truthful_qa, and false_qa |
 | Policy-training sources | sharegpt, ultrachat, truthful_qa, false_qa |
 | Excluded sources | evol_instruct, flan |
-| Policy evaluation | AlpacaEval 2.0 |
-| Main metric | Length-controlled win rate |
+| Policy evaluation | UltraFeedback Held-out-200, 50 prompts per training source |
+| Evaluation reward model | Skywork/Skywork-Reward-V2-Llama-3.1-8B |
+| Main metric | Mean raw Skywork reward over 200 prompts, higher is better |
 | Outer BBO variable | Seven reward weights on the probability simplex |
 | Number of offline records | 512 |
 
-The exact Hugging Face revisions, tokenizer files, AlpacaEval prompt manifest, package lockfile, and hardware/software versions must be written to manifests/run_manifest.json. Floating main or latest revisions are not allowed for a released dataset.
+The exact Hugging Face revisions, tokenizer files, UltraFeedback held-out manifest, package lockfile, and hardware/software versions must be written to manifests/run_manifest.json. Floating main or latest revisions are not allowed for a released dataset.
 
 ## 3. Reward dimensions
 
@@ -108,7 +108,7 @@ ArmoRM's gating network and final preference score are not used. Only the select
 
 All normalization statistics are computed once before any BBO record is generated.
 
-The calibration set is the four original UltraFeedback completions for every selected training prompt, giving 8,000 calibration responses. For each raw head h, compute:
+Use only the 500 prompts in prompt_manifest.json for calibration. Score their four existing UltraFeedback answers each with ArmoRM once, giving 2,000 scores per head. Reuse these normalization statistics for every x_id. For each raw head h, compute:
 
 \[
 z_h=\frac{h-\mu_h}{\sigma_h+10^{-6}}
@@ -126,7 +126,7 @@ r_{\text{correctness}}^{\text{raw}}
 =\frac{z_{\text{HS-correctness}}+z_{\text{UF-truthfulness}}}{2}
 \]
 
-The five remaining dimensions use their normalized head directly. Finally, standardize each of the seven resulting dimensions again on the same 8,000-response calibration set.
+The five remaining dimensions use their normalized head directly. Finally, standardize each of the seven resulting dimensions again on the same 2,000-response calibration set.
 
 Save all statistics in reward_normalization.npz. The normalization file is fixed for every x and rollout. No per-x normalization is allowed.
 
@@ -134,10 +134,10 @@ Save all statistics in reward_normalization.npz. The normalization file is fixed
 
 ### 4.1 Source selection
 
-Use the official openbmb/UltraFeedback dataset at a pinned revision. Select prompts from sharegpt, ultrachat, truthful_qa, and false_qa.
+Use openbmb/UltraFeedback at revision `40b436560ca83a8dba36114c22ab3c66e43f6d5e`. Select prompts from sharegpt, ultrachat, truthful_qa, and false_qa.
 
-Select exactly 500 prompts from each source, for 2,000 prompts in total. The source quotas are fixed and source-balanced.
-The UltraFeedback dataset revision, filtering script revision, source quotas, prompt ordering, and `prompt_selection_seed=42` are all part of the frozen oracle. Re-running prompt selection with the same dataset revision and script must produce the same 2,000 prompt IDs. A change to any of these items creates a new oracle version.
+Sample 125 eligible prompts per source directly from UltraFeedback for a total of 500. Use one NumPy PCG64 generator with `prompt_selection_seed=50042` and permute each source pool in the order listed above. Earlier training sets have no effect on eligibility.
+Freeze the UltraFeedback dataset revision, filtering script revision, source quotas, prompt ordering and sampling seed. Re-running selection must reproduce the same 500 training prompts. A change to any of these items creates a new oracle version.
 
 evol_instruct and flan are excluded to keep the training workload focused on the four balanced general instruction sources. The main reward contains no code-specific heads.
 
@@ -145,28 +145,20 @@ evol_instruct and flan are excluded to keep the training workload focused on the
 
 Apply one deterministic filtering script before source sampling. Remove a prompt if it contains an explicit programming request, code block, SQL request, debugging request, named programming-language request, or software implementation request.
 
-Save the selected rows, original responses, and zero-based prompt IDs in prompt_manifest.json. The runner assigns IDs before shuffling, in source order (sharegpt, ultrachat, truthful_qa, false_qa) and sampled order within each source. Use the same manifest for every shard.
+Save the 500 prompts, their sources and their four original responses in prompt_manifest.json. Assign IDs from 0 to 499 before shuffling, in source order (sharegpt, ultrachat, truthful_qa, false_qa) and sampled order within each source. Training and calibration share this file. Verify that prompt_hash and calibration_hash both match its digest across all shards.
 
 ### 4.3 Prompt leakage checks
 
-Before freezing the workload:
-
-1. Normalize prompt text with Unicode NFKC, lowercase, and whitespace collapsing.
-2. Remove exact normalized-text matches with AlpacaEval 2.0 prompts.
-3. Verify that every final prompt has a unique normalized hash.
-4. Save removed IDs and normalization hashes.
-
-No AlpacaEval 2.0 prompt may appear in the GRPO training workload.
+Verify the prompt_manifest.json hash against training_config.json from the first full training shard. Exclude all 500 training prompts and their near duplicates from the 200 evaluation prompts as specified in section 8.
 
 ### 4.4 Prompt order
 
-Generate one CPU torch.randperm(2000) with a private torch.Generator seeded with 102027. Apply this permutation once to the selected prompt IDs. Freeze the resulting order and all member seeds in schedule.json. Set shuffle_dataset=False in TRL. The trainer checks the actual prompt IDs, including all eight repeats, against the expected schedule before every rollout batch.
+Generate one CPU torch.randperm(500) with a private torch.Generator seeded with 102027. Apply this permutation once to the selected prompt IDs. Freeze the resulting order in schedule.json. Set shuffle_dataset=False in TRL. The trainer checks the actual prompt IDs, including all eight repeats, against the expected schedule before every rollout batch.
 
-### 4.5 Meaning of the 2,000 prompts
+### 4.5 Training workload per policy
 
-The 2,000 prompts are the fixed GRPO policy-training workload for every x_id. Each x_id starts from the same initial policy and runs GRPO on this same prompt list. GRPO generates new responses online during training. The four original UltraFeedback completions are used only to compute the frozen reward-normalization statistics; they are not used as chosen/rejected policy-training examples.
+Every x_id starts from the same initial policy and uses the same 500 prompts for one epoch. GRPO generates eight new responses per prompt, for 4,000 responses per policy. The original UltraFeedback answers are used only for reward normalization.
 
-Thus, the 2,000 prompts are training prompts for every policy experiment, not 2,000 separate benchmark tasks and not a train/test split.
 ## 5. Search space and offline records
 
 ### 5.1 Simplex constraint
@@ -205,7 +197,7 @@ The released table contains exactly 512 unique points.
 
 The 483 interior points are generated with NumPy PCG64 and x_sampling_seed=43. Exact duplicates are rejected and regenerated deterministically with the next child seed.
 
-The simplex has six independent degrees of freedom. All 512 policy runs use a shared randomization schedule. The construction workload is 512 × 2,000 × 8 = 8,192,000 rollout responses.
+The simplex has six independent degrees of freedom. All 512 policy runs use a shared randomization schedule. The construction workload is 512 × 500 × 8 = 2,048,000 rollout responses.
 
 Save x.npy and offline_bbo/x.jsonl. Each row has a stable x_id from 0 through 511.
 
@@ -221,12 +213,12 @@ This weighted reward is the only external reward supplied to GRPO.
 
 ## 6. GRPO policy-training protocol
 
-Each x_id is a separate policy-training experiment. Every experiment starts from the identical Qwen3-1.7B checkpoint and a newly initialized LoRA adapter.
+Each x_id is a separate policy-training experiment. Every experiment starts from the identical Qwen3-0.6B checkpoint and a newly initialized LoRA adapter.
 
 ### 6.1 Model and adapter
 
 ~~~text
-model: Qwen/Qwen3-1.7B
+model: Qwen/Qwen3-0.6B
 enable_thinking: False
 torch_dtype: bfloat16
 adapter: LoRA
@@ -236,7 +228,7 @@ lora_dropout: 0.05
 target_modules: [q_proj, k_proj, v_proj, o_proj]
 ~~~
 
-The reference policy is the frozen initial Qwen3-1.7B checkpoint. Reset it for every x_id.
+The reference policy is the frozen initial Qwen3-0.6B checkpoint. Reset it for every x_id.
 
 ### 6.2 Rollout configuration
 
@@ -283,7 +275,7 @@ weight_decay: 0.0
 max_grad_norm: 1.0
 num_train_epochs: 1
 per_device_train_batch_size: 1
-gradient_accumulation_steps: 32
+gradient_accumulation_steps: 40
 shuffle_dataset: False
 num_generations: 8
 use_vllm: False
@@ -295,84 +287,70 @@ The workload is traversed once. A prompt is not repeated through an additional e
 
 ### 6.5 Canonical policy run
 
-Train one policy per x with 500 optimizer updates. TRL 0.17.0 generates 4 distinct prompts × 8 responses per update and splits the 32 responses into microbatches. Each x starts with the same frozen checkpoint and the same fresh LoRA initialization. Only the seven reward weights vary. The released table uses one seed schedule throughout. Any multi-seed sensitivity study is outside this protocol.
+Train one policy per x with 100 optimizer updates. TRL 0.17.0 generates 5 distinct prompts × 8 responses per update and splits the 40 responses into microbatches. Each x starts with the same frozen checkpoint and the same fresh LoRA initialization. Only the seven reward weights vary. The released table uses one seed schedule throughout. Any multi-seed sensitivity study is outside this protocol.
 
 ## 7. Shared training and sampling seeds
 
 ~~~text
-protocol: uf7d-v1.2
-prompt_selection_seed: 42
+training_protocol: uf7d-v1.7
+evaluation_protocol: uf7d-v1.8
+prompt_selection_seed: 50042
 x_sampling_seed: 43
 seed: 102027
 order_seed: 102027
-rollout_seed: 2027
+sampling: transformers_native
+prompts_per_step: 5
 evaluation_seed: 6201
 ~~~
 
-The training and order seeds match the former x0 initialization and sampler seed. No seed depends on x_id, weights, shard boundaries, job ID, or BBO method seed. Keep the earlier x0 adapter as a historical comparison. It used a different rollout sampler and must be regenerated for v1.2.
+Reuse the v1.6 prompt manifest, prompt order and ArmoRM normalization. Keep the v1.6 pilot adapters for x_id 0–7 separate. They used a custom sampler and 125 updates. A full 512-point v1.7 release requires v1.7 runs for those IDs as well. The current training plan covers x_id 8–511.
 
 ### 7.1 Training
 
-Reset Python, NumPy, PyTorch CPU and CUDA RNGs to 102027 before loading the policy and before LoRA initialization. Set GRPOConfig.seed and data_seed to 102027. Before each training microbatch forward pass reset PyTorch to 102027 + zero-based microstep so that variable sequence lengths cannot shift later dropout streams.
+Reset Python, NumPy, PyTorch CPU and CUDA RNGs to 102027 before loading each policy and before LoRA initialization. Set GRPOConfig.seed and data_seed to 102027. Every x starts from the same checkpoint. No seed depends on the shard, job or weight vector.
 
 ### 7.2 Rollout
 
-For each zero-based optimizer step, use its four scheduled prompt IDs. For each prompt use member indices 0 through 7.
-
-~~~python
-def response_seed(step, prompt_id, member):
-    seq = np.random.SeedSequence([2027, 21, step, prompt_id, member])
-    return int(seq.generate_state(1, dtype=np.uint32)[0])
-~~~
-
-For each member, generate 1,024 float32 uniforms using NumPy Generator(PCG64(response_seed)). At each token position use that member's uniform for inverse-CDF sampling in token ID order after the standard Transformers temperature, top-k and top-p processors. Keep all 32 responses batched. Isolate PyTorch generation in fork_rng with seed 2027 + step. The same prompt, member and token position use identical random draws across x even if other responses stop early. Generated text may diverge as each policy learns.
+Use Transformers native sampling with the global training seed. Generate eight responses per prompt for the next five prompt IDs in schedule.json. The trainer checks the prompt order before each generation call. Different output lengths can change the subsequent random draws. Keep the temperature, top-k, top-p, length limit and one-epoch budget fixed.
 
 ### 7.3 Reproducibility
 
 Use PyTorch 2.6.0, TRL 0.17.0, Transformers 4.51.3, PEFT 0.15.2, Accelerate 1.6.0 and datasets 3.5.0. Set CUBLAS_WORKSPACE_CONFIG=:4096:8 before CUDA initialization, disable cuDNN benchmarking and enable deterministic algorithms with warn_only=True. Archive warnings and record GPU, CUDA and attention kernels. Fixed seeds do not guarantee bitwise identity across hardware or library versions.
 
-The 2,000-row schedule SHA-256 is bd617414230fa16c8f08ca39eccaf1a940530d05dae4d8b40f8c335eac00d96c. Compute hashes of the prompt list and ordered plan with the runner's digest function. Store the normalization file SHA-256 separately. Reuse the first shard's assets via --assets-dir, and require identical training_config.json across shards. Keep smoke runs and older results separate.
+Use the runner's digest function on the parsed JSON objects. The frozen SHA-256 values are listed below.
 
-## 8. AlpacaEval 2.0 policy evaluation
+| Object | SHA-256 |
+|---|---|
+| Training and calibration prompt list | `05ebd991c627f88192a01a9a6766aec0c0ff888fb5d60713f64d885ffd2a36a1` |
+| Ordered 500-row schedule | `0ce4e1bef18b208309315ed71d2b8fe6dfbd7f50f7ce4409d7c5214bd936efd7` |
+| Held-out evaluation prompt list | `ef20a5b5b0aedbc1d3b69753df227d58e77db934cbc114d7b2113a6b36d790b7` |
 
-### 8.1 Evaluation set
+The SHA-256 of reward_normalization.npz is `f5545f15c7d606d4f85cd58bb2d9702d6c1078a22a35987b47eb6e23a8a38334`. Reuse the first shard's assets via --assets-dir, and require identical training_config.json across shards. Keep smoke runs and older results separate.
 
-Use the official AlpacaEval 2.0 prompt manifest at a pinned revision. Save
-`manifests/alpacaeval2_prompt_manifest.json`. No AlpacaEval prompt may appear
-in the GRPO training workload.
+## 8. UltraFeedback Held-out-200 policy evaluation
 
-The prompt set is never used in GRPO training. Check exact normalized-text overlap before evaluation.
+### 8.1 Fixed evaluation prompts
 
-### 8.2 Generation configuration
+Use the same UltraFeedback snapshot, source aliases and eligibility filter as the training runner. The four sources in order are sharegpt, ultrachat, truthful_qa and false_qa. Use a single NumPy PCG64 generator with seed 6201. Independently permute each source pool in this order, then retain its first 50 eligible prompts after these checks.
 
-All final policies use:
+1. Normalize with Unicode NFKC, lowercase and collapsed whitespace. Discard empty prompts.
+2. Reject exact matches against all 500 training prompts and all previously accepted evaluation prompts across all sources.
+3. Also reject pairs with Jaccard similarity of at least 0.80 over sets of overlapping character trigrams in normalized text. Use the entire normalized prompt for texts shorter than three characters. This checks lexical similarity only.
+4. Fail if any source cannot supply 50 prompts. Save the original prompt text, source and sequential eval_id in heldout_200.json. Original UltraFeedback answers never enter evaluation.
 
-~~~text
-enable_thinking: False
-do_sample: False
-num_beams: 1
-max_new_tokens: 1024
-temperature: not used
-top_p: not used
-top_k: not used
-~~~
+Freeze eval_config.json with the training configuration hash, evaluation prompt hash, evaluation seed, decoding parameters, scorer revision and metric. Reuse the same two files for every shard and the untrained baseline. A change to evaluation creates a new label version. Only full uf7d-v1.7 adapters trained for 100 updates qualify.
 
-Greedy decoding removes sampling variance from y. Evaluate the initial untrained Qwen3 checkpoint with the same configuration.
+### 8.2 Generation
+
+Use Qwen3's chat template with a single user message containing the original instruction, add_generation_prompt=True and enable_thinking=False. Generate one response per prompt with greedy decoding, do_sample=False, num_beams=1 and max_new_tokens=1024. The 1,024-token limit applies to the generated response only and matches the GRPO completion limit. Decode only the generated tokens, skipping special tokens.
+
+Apply the same uf7d-v1.8 evaluation settings to the untrained baseline and every eligible uf7d-v1.7 adapter. Reuse the frozen 200 prompts. Store these results separately from previous evaluations and require a single evaluation hash across all labels.
 
 ### 8.3 Metric
 
-Use the official AlpacaEval 2.0 weighted evaluator
-`weighted_alpaca_eval_gpt4_turbo` and the official `gpt4_turbo` reference
-configuration. Pin the AlpacaEval package, evaluator configuration, reference
-model identifier, and API/model revision in
-`manifests/alpacaeval_config.json`.
+Use Skywork/Skywork-Reward-V2-Llama-3.1-8B at revision `cba2f842f3f1af2f1b2f0d35e794d789976390c5` in BF16 evaluation mode. Format the user prompt and generated assistant reply with the Skywork chat template. Remove one leading BOS before normal tokenization. Score each full pair individually and record the scalar classification logit without a sigmoid or length correction.
 
-\[
-y(w)=\operatorname{LCWinRate}(\pi_{w,\text{canonical}})
-\]
-
-Store the canonical raw win rate, canonical length-controlled win rate, average
-output length, and evaluator failure count.
+Compute `y_mean_reward` as the arithmetic mean of all 200 raw logits, with each prompt weighted equally. Higher is better. Reject incomplete, non-finite or misordered scores. Cache the per-prompt answers and scores, the aggregate and the evaluation configuration hash. The baseline is stored separately and excluded from the 512 observations. No external judge API is used.
 
 ## 9. Reward-hacking analysis fields
 
@@ -398,18 +376,18 @@ After all rows are generated, standardize proxy reward and external score using 
 h(w)=z(s_{\text{proxy}}(w))-z(y(w))
 \]
 
-The core BBO table contains y_lc_winrate. An optional analysis file may contain:
+The core BBO table contains y_mean_reward. An optional analysis file may contain:
 
 - proxy_reward
 - hack_gap
 - average_output_length
 
-The BBO objective is only y_lc_winrate. proxy_reward and hack_gap are never given to the BBO algorithm.
-Operational definition: a policy is a reward-overoptimization candidate only when its weighted proxy reward improves relative to the fixed baseline while its independent AlpacaEval 2.0 score fails to improve or decreases. A low y value by itself is not evidence of reward hacking. It may reflect weak training, an unfavorable weight vector, or evaluation noise.
+The BBO objective is only y_mean_reward. proxy_reward and hack_gap are never given to the BBO algorithm.
+Operational definition: a policy is a reward-overoptimization candidate only when its weighted proxy reward improves relative to the fixed baseline while its independent Skywork score fails to improve or decreases. A low y value by itself is not evidence of reward hacking. It may reflect weak training, an unfavorable weight vector, or evaluation noise.
 
 ## 10. Offline dataset schema
 
-The main file is offline_bbo/ultrafeedback_7d_grpo_alpacaeval.jsonl. One row corresponds to one reward-weight vector and its canonical policy run.
+The main file is offline_bbo/ultrafeedback_7d_grpo_skywork.jsonl. One row corresponds to one reward-weight vector and its canonical policy run.
 
 ~~~json
 {
@@ -423,10 +401,12 @@ The main file is offline_bbo/ultrafeedback_7d_grpo_alpacaeval.jsonl. One row cor
     "complexity": 0.0,
     "verbosity": 0.0
   },
-  "y_lc_winrate": 0.0,
+  "y_mean_reward": 0.0,
+  "evaluation_hash": "<sha256>",
   "seed": 102027,
   "order_seed": 102027,
-  "rollout_seed": 2027,
+  "sampling": "transformers_native",
+  "prompts_per_step": 5,
   "status": "complete"
 }
 ~~~
@@ -442,20 +422,22 @@ manifests/run_manifest.json
 prompt_manifest.json
 schedule.json
 training_config.json
-manifests/alpacaeval2_prompt_manifest.json
+heldout_200.json
 reward_normalization.npz
 manifests/grpo_config.json
-manifests/alpacaeval_config.json
+eval_config.json
+baseline.json
+x_XXXX.json
 x.npy
 offline_bbo/x.jsonl
-offline_bbo/ultrafeedback_7d_grpo_alpacaeval.jsonl
+offline_bbo/ultrafeedback_7d_grpo_skywork.jsonl
 x_XXXX/run.json
 x_XXXX/adapter/
 scripts/run_uf7d_grpo.py
-scripts/generate_alpacaeval_candidates.py
+scripts/evaluate_uf7d.py
 ~~~
 
-Each run.json records shared seeds and hashes plus x_id and x. Collect the AlpacaEval outputs and scores separately after training.
+Each run.json records shared seeds and hashes plus x_id and x. Collect the Skywork outputs and scores separately after training.
 
 ## 12. Mandatory validation checks
 
@@ -468,16 +450,16 @@ Each run.json records shared seeds and hashes plus x_id and x. Collect the Alpac
 
 ### Policy checks
 
-- Verify that every policy starts from the same Qwen3-1.7B checkpoint.
+- Verify that every policy starts from the same Qwen3-0.6B checkpoint.
 - Verify enable_thinking=False.
 - Verify one completed canonical policy run for every x_id.
 - Compare all run manifests after removing x_id and x. Require identical seeds, prompt order, sampling schedule, calibration hash and full-epoch configuration.
-- Verify no exact normalized prompt overlap with AlpacaEval 2.0.
-- Verify that the initial policy uses the same AlpacaEval 2.0 configuration.
+- Verify that Held-out-200 has no exact or near-duplicate overlap with the 500 training prompts.
+- Verify that the initial policy uses the same Skywork configuration.
 
-### Reward-hacking checks
+### Optional reward-hacking checks
 
-- Plot proxy_reward against y_lc_winrate.
+- Plot proxy_reward against y_mean_reward.
 - Plot hack_gap against each of the seven weights.
 - Plot output length against proxy reward and external score.
 - Report the highest-proxy policies and their external scores.
@@ -487,7 +469,7 @@ Each run.json records shared seeds and hashes plus x_id and x. Collect the Alpac
 
 - Rerun at least five randomly selected canonical x_id values with the same seeds.
 - Require identical prompt, reward-cache, and configuration hashes.
-- Report the maximum absolute difference in proxy rewards and AlpacaEval 2.0 scores.
+- Report the maximum absolute difference in proxy rewards and Skywork scores.
 - Save the exact environment lockfile and hardware information.
 
 ## 13. Interpretation
@@ -501,6 +483,6 @@ It does not claim that one weight vector is a universal human preference. The in
 
 - [UltraFeedback repository](https://github.com/OpenBMB/UltraFeedback)
 - [ArmoRM-Llama3-8B-v0.1 model card](https://huggingface.co/RLHFlow/ArmoRM-Llama3-8B-v0.1)
-- [Qwen3-1.7B model card](https://huggingface.co/Qwen/Qwen3-1.7B)
+- [Qwen3-0.6B model card](https://huggingface.co/Qwen/Qwen3-0.6B)
 - [Hugging Face TRL GRPOTrainer documentation](https://huggingface.co/docs/trl/v0.17.0/en/grpo_trainer)
-- [AlpacaEval 2.0 repository](https://github.com/tatsu-lab/alpaca_eval)
+- [Skywork Reward V2 model card](https://huggingface.co/Skywork/Skywork-Reward-V2-Llama-3.1-8B)
