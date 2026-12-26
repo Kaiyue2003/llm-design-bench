@@ -19,6 +19,11 @@ Every `OfflineProblem` inside a `BenchmarkTrial` carries
 `ProblemMetadata(description=TaskDescription(...))`. Methods that read text,
 such as LLM optimizers, use it as the task's context in their prompt.
 
+`metadata.description.prompt_text()` is the only metadata a prompt may contain.
+Every other metadata field, including `task_name`, `objective_name`, `source` and
+`extra`, is for running and reporting and must stay out of prompts. The logged
+rows, bounds and target context come from the problem tensors.
+
 | Field | What to write | Enforced |
 | --- | --- | --- |
 | `summary` | What is optimized, what one logged row is, where final candidates are scored | non-empty |
@@ -47,8 +52,8 @@ Do not put any of these in the description:
   high-utility part of the dataset or the evaluation reference;
 - a name that identifies a known function or benchmark whose answer a language
   model may have memorized. Synthetic functions are described without their
-  names for this reason; `task_name` still names them, so a prompt builder must
-  not copy `task_name` into a prompt.
+  names for this reason; `task_name` and `objective_name` still name them, so a
+  prompt builder must copy neither into a prompt.
 
 Code can check that every column is described, not whether the text is right or
 leaks. Reviewers check both.
@@ -79,7 +84,7 @@ TaskDescription(
     ),
     utility=(
         "Negative cross-entropy loss (eval/RedPajamaStackExchange/CrossEntropyLoss) "
-        "at the target context; higher is better."
+        "of each run at its own model size and number of training steps; higher is better."
     ),
 )
 ```
@@ -94,5 +99,5 @@ Add a test that checks the description against the task's problem shape, and
 make it run without external assets so CI covers it.
 `tests/test_task_descriptions.py` does this for data-recipes (the real task
 needs a separate checkout, so the test builds the problem shape directly) and
-for every synthetic function, including a check that the text never names the
-function.
+for every synthetic function, including a check that `prompt_text()` never names
+the function.

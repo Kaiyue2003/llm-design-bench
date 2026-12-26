@@ -1,5 +1,3 @@
-from dataclasses import astuple
-
 import numpy as np
 import pytest
 import torch
@@ -60,6 +58,15 @@ def test_description_rejects_blank_or_untyped_fields(overrides, error):
         _description(**overrides)
 
 
+def test_prompt_text_contains_every_field():
+    assert _description().prompt_text() == (
+        "Toy task.\n"
+        "Design variables:\n1. Share 0.\n2. Share 1.\n"
+        "Context variables:\n1. Context 0.\n2. Context 1.\n"
+        "Utility: Negative toy loss."
+    )
+
+
 def test_metadata_rejects_plain_text_description():
     with pytest.raises(TypeError, match="TaskDescription"):
         ProblemMetadata(task_name="toy", description="Toy task.")
@@ -87,17 +94,22 @@ def test_benchmark_trial_requires_a_description():
 def test_data_recipes_description_matches_every_metric(metric):
     # Builds the problem shape directly: the real task needs a data-recipes checkout.
     problem = _problem(data_recipes_description(metric), design_dim=len(DOMAIN_ORDER))
-    assert metric.history_column in problem.metadata.description.utility
+    utility = problem.metadata.description.utility
+    assert metric.history_column in utility
+    # Logged rows were measured at their own context, not at the target.
+    assert "target context" not in utility
 
 
 @pytest.mark.parametrize("name", sorted(SYNTHETIC_FUNCTIONS))
-def test_synthetic_description_is_wired_and_never_names_the_function(name):
+def test_synthetic_prompt_text_never_names_the_function(name):
     trial = make_synthetic_task_spec(name, logged_samples=4).trial_factory(0)
-    description = trial.problem.metadata.description
-    text = " ".join(
-        field if isinstance(field, str) else " ".join(field)
-        for field in astuple(description)
-    ).lower()
+    metadata = trial.problem.metadata
+    text = metadata.description.prompt_text().lower()
     spec = SYNTHETIC_FUNCTIONS[name]
-    for label in {spec.name, spec.name.replace("_", " "), spec.display_name}:
+    for label in {
+        metadata.task_name,
+        metadata.objective_name,
+        spec.name.replace("_", " "),
+        spec.display_name,
+    }:
         assert label.lower() not in text

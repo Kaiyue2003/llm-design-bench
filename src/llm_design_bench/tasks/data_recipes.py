@@ -82,13 +82,13 @@ def data_recipes_description(metric: MetricSpec) -> TaskDescription:
     """Task context for every data-recipes setting; only utility depends on the metric."""
     if metric.maximize:
         utility = (
-            f"Downstream accuracy ({metric.history_column}) at the target context; "
-            "higher is better."
+            f"Downstream accuracy ({metric.history_column}) of each run at its own "
+            "model size and number of training steps; higher is better."
         )
     else:
         utility = (
-            f"Negative cross-entropy loss ({metric.history_column}) at the target context; "
-            "higher is better."
+            f"Negative cross-entropy loss ({metric.history_column}) of each run at its "
+            "own model size and number of training steps; higher is better."
         )
     return TaskDescription(
         summary=(

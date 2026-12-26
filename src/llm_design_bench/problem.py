@@ -54,6 +54,23 @@ class TaskDescription:
             if not all(isinstance(entry, str) and entry.strip() for entry in entries):
                 raise ValueError(f"description {name} entries must be non-empty strings")
 
+    def prompt_text(self) -> str:
+        """The only metadata text a prompt may contain.
+
+        ``ProblemMetadata`` names (``task_name``, ``objective_name``) are for
+        reporting: they can identify a function whose optimum an LLM has memorized.
+        """
+        return "\n".join(
+            [
+                self.summary,
+                "Design variables:",
+                *(f"{i}. {text}" for i, text in enumerate(self.design_variables, 1)),
+                "Context variables:",
+                *(f"{i}. {text}" for i, text in enumerate(self.context_variables, 1)),
+                f"Utility: {self.utility}",
+            ]
+        )
+
 
 @dataclass(frozen=True)
 class ProblemMetadata:
