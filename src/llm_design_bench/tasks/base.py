@@ -110,6 +110,13 @@ def run_task(
     return task.run(request)
 
 
+@dataclass(frozen=True)
+class MetricSpec:
+    name: str
+    history_column: str
+    maximize: bool
+
+
 class Task(Protocol):
     """Legacy numerical dataset protocol used by make() and OfflineProblem.from_task."""
 

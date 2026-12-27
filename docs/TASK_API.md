@@ -12,8 +12,14 @@ report ID `ackley`. A task's `method_kind` identifies its decision interface and
 | `data-recipes`, `data-recipes-stack-exchange`, `data-recipes-1b` | Trusted `data_recipes_root`, optional frozen `bundle` | `OfflineProblem` restricted to visible records | Mixture matrix | `UnifiedBenchmarkResult` |
 | `memory` | Verified `dataset`, `manifest`, explicit `partition` | `MemoryProblem` | One ordered selection per query | Tuple of `MemoryRunOutcome` |
 | `rag-hotpotqa` | `root` with release, retrieval cache, questions and corpus | `OfflineProblem` | Unit-cube retrieval configurations | `UnifiedBenchmarkResult` |
+| `lorahub-date`, `lorahub-color`, `lorahub-dialogsum` | Scoring `oracle`, optional frozen `data_root` | `OfflineProblem` | Signed adapter weights | `UnifiedBenchmarkResult` |
 
 ## Data and execution
+
+For [LoRAHub](LORAHUB.md) training alone, `make("lorahub-date")` uses the bundled
+log without an oracle. Use `make_task("lorahub-date", oracle=...)` for a scored
+run. The shared runner uses raw metrics for evaluation and normalizes once.
+Use the frozen LoRAHub CLI for formal experiments with verified resumption.
 
 For HotpotQA, `make_task("rag-hotpotqa", root=...)` builds its problem from
 `release.jsonl` alone. Scoring needs the corresponding cache and a generator.

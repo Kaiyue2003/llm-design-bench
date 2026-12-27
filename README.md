@@ -32,7 +32,17 @@ data. See the [task interface and registration guide](docs/TASK_API.md) and
 Numerical runs via this convenience API are exploratory. The formal LLM-DM
 workflow below still requires a frozen plan and matching pilots.
 
-## One formal workflow
+The HotpotQA RAG task uses 11 retrieval settings and scores answer F1.
+See the [task guide](docs/TASK_API.md) for the release and evaluator inputs.
+
+[LoRAHub Date, Color and DialogSum](docs/LORAHUB.md) use the same offline method API
+and result reports. The package includes 10,000 measured designs.
+`OfflineProblem.from_task(make("lorahub-date"))`,
+`OfflineProblem.from_task(make("lorahub-color"))` and
+`OfflineProblem.from_task(make("lorahub-dialogsum"))` each select the lowest
+4,000 scores for that task. Offline training requires no model downloads.
+
+## Formal data mixture workflow
 
 `llm-design-bench` is the default frozen LLM-DM entry point.
 `llm-design-bench-llmdm` is an explicit alias for the **same application**, not a

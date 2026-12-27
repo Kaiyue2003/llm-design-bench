@@ -8,7 +8,6 @@ These types never add defaults, coerce values, or change serialized content.
 from collections.abc import Mapping
 from typing import Any, Literal, NotRequired, TypedDict, cast
 
-
 MethodDtype = Literal["float32", "float64"]
 
 
@@ -67,6 +66,25 @@ class MethodPlanPayload(TypedDict):
 
 
 class FrozenMethodPlan(MethodPlanPayload):
+    plan_id: str
+
+
+class LoRAHubPlanPayload(TypedDict):
+    protocol_id: str
+    experiment_id: str
+    data_manifest_id: str
+    tasks: list[str]
+    package_sha256: str
+    evaluator: dict[str, str]
+    candidate_budget: int
+    pilot_seeds: list[int]
+    formal_seeds: list[int]
+    normalization: str
+    primary_score: str
+    methods: list[MethodPlanEntry]
+
+
+class FrozenLoRAHubPlan(LoRAHubPlanPayload):
     plan_id: str
 
 

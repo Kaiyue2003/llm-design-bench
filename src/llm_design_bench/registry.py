@@ -9,6 +9,7 @@ from typing import Any
 
 from llm_design_bench.tasks.base import BenchmarkTask, Task
 from llm_design_bench.tasks.data_recipes import DataRecipesTask
+from llm_design_bench.tasks.lorahub import LORAHUB_TASKS, LoRAHubTask
 from llm_design_bench.tasks.rag_task import RagTask
 from llm_design_bench.tasks.synthetic_functions import (
     DEFAULT_SYNTHETIC_FUNCTIONS,
@@ -99,6 +100,12 @@ def _rag(**kwargs: Any) -> BenchmarkTask[Any, Any]:
     return make_rag_task_spec(**kwargs)
 
 
+def _lorahub(task: str, **kwargs: Any) -> BenchmarkTask[Any, Any]:
+    from llm_design_bench.evaluation.task_specs import make_lorahub_task_spec
+
+    return make_lorahub_task_spec(task, **kwargs)
+
+
 for _name in ("data-recipes", "data-recipes-stack-exchange"):
     register_task(_name, _data_recipes, dataset_factory=DataRecipesTask)
 register_task(
@@ -114,3 +121,9 @@ for _name in DEFAULT_SYNTHETIC_FUNCTIONS:
     )
 register_task("memory", _memory)
 register_task(RagTask.name, _rag, dataset_factory=RagTask)
+for _spec in LORAHUB_TASKS.values():
+    register_task(
+        _spec.registry_name,
+        partial(_lorahub, _spec.key),
+        dataset_factory=partial(LoRAHubTask, _spec.key),
+    )
