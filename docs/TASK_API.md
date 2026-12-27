@@ -11,8 +11,15 @@ report ID `ackley`. A task's `method_kind` identifies its decision interface and
 | `synthetic-<function>` | Optional `logged_samples` | `OfflineProblem` | Bounded design matrix | `UnifiedBenchmarkResult` |
 | `data-recipes`, `data-recipes-stack-exchange`, `data-recipes-1b` | Trusted `data_recipes_root`, optional frozen `bundle` | `OfflineProblem` restricted to visible records | Mixture matrix | `UnifiedBenchmarkResult` |
 | `memory` | Verified `dataset`, `manifest`, explicit `partition` | `MemoryProblem` | One ordered selection per query | Tuple of `MemoryRunOutcome` |
+| `rag-hotpotqa` | `root` with release, retrieval cache, questions and corpus | `OfflineProblem` | Unit-cube retrieval configurations | `UnifiedBenchmarkResult` |
 
 ## Data and execution
+
+For HotpotQA, `make_task("rag-hotpotqa", root=...)` builds its problem from
+`release.jsonl` alone. Scoring needs the corresponding cache and a generator.
+Pass `generate=` for a custom generator, or install vLLM on the GPU evaluator.
+The split CPU/GPU workflow is documented in `scripts/rag_methods.py`. Use
+a fresh results directory when the generator, cache or proposals change.
 
 The task instance belongs to the evaluator. Pass only the output of
 `task.build_problem(seed)` or its sanitized fields to a method. Numerical

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,36 @@ from llm_design_bench.tasks.synthetic_functions import (
     synthetic_description,
 )
 from llm_design_bench.types import CandidateBatch
+
+
+def make_rag_task_spec(
+    *, root: str | Path, generate: Callable[..., list[str]] | None = None
+) -> BenchmarkTaskSpec:
+    """Load only the release during construction. Scoring loads the retrieval cache."""
+    from llm_design_bench.tasks import rag_spec
+    from llm_design_bench.tasks.rag_task import RagTask
+
+    task = RagTask(root, generate=generate)
+    problem = OfflineProblem.from_task(
+        task,
+        dtype=torch.float64,
+        metadata=ProblemMetadata(
+            task_name=task.name, objective_name="answer_f1",
+            source=rag_spec.SPEC_VERSION, description=task.description,
+        ),
+    )
+    reference = rag_spec.OFFLINE_DATA
+    trial = BenchmarkTrial(
+        evaluator_task=task, problem=problem,
+        reference_utility=np.array([reference["y_min"], reference["y_max"]]),
+        d_best_utility=float(task.logged_y.max()),
+    )
+    return BenchmarkTaskSpec(
+        task_id=task.name, display_name="HotpotQA RAG", suite="rag",
+        category="retrieval", category_display_name="Retrieval",
+        trial_factory=lambda seed: trial,
+        normalization_reference_id=f"{rag_spec.SPEC_VERSION}_full_logged",
+    )
 
 
 def make_synthetic_task_spec(

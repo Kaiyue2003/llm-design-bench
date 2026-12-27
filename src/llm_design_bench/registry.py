@@ -9,6 +9,7 @@ from typing import Any
 
 from llm_design_bench.tasks.base import BenchmarkTask, Task
 from llm_design_bench.tasks.data_recipes import DataRecipesTask
+from llm_design_bench.tasks.rag_task import RagTask
 from llm_design_bench.tasks.synthetic_functions import (
     DEFAULT_SYNTHETIC_FUNCTIONS,
     SyntheticFunctionTask,
@@ -92,6 +93,12 @@ def _memory(**kwargs: Any) -> BenchmarkTask[Any, Any]:
     return MemoryTask(**kwargs)
 
 
+def _rag(**kwargs: Any) -> BenchmarkTask[Any, Any]:
+    from llm_design_bench.evaluation.task_specs import make_rag_task_spec
+
+    return make_rag_task_spec(**kwargs)
+
+
 for _name in ("data-recipes", "data-recipes-stack-exchange"):
     register_task(_name, _data_recipes, dataset_factory=DataRecipesTask)
 register_task(
@@ -106,3 +113,4 @@ for _name in DEFAULT_SYNTHETIC_FUNCTIONS:
         dataset_factory=partial(SyntheticFunctionTask, _name),
     )
 register_task("memory", _memory)
+register_task(RagTask.name, _rag, dataset_factory=RagTask)
