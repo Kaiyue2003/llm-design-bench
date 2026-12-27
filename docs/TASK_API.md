@@ -59,7 +59,9 @@ the simulator weights. For formal LLM-DM experiments use the
 1. For a continuous problem, use `BenchmarkTaskSpec` from
    `llm_design_bench.evaluation`. Its `trial_factory(seed)` returns a
    `BenchmarkTrial` with the visible `OfflineProblem`, evaluator and reference
-   utilities. A `DesignEvaluator` implements `evaluate(designs)` and returns one
+   utilities. Supply a [TaskDescription](ADDING_TASKS.md) matching the visible
+   columns. Use an empty context tuple for a context-free problem.
+   A `DesignEvaluator` implements `evaluate(designs)` and returns one
    finite maximization utility per row, in submission order. Validation of
    design-space constraints happens before evaluation. Existing evaluators with
    `at_target_fidelity` and `predict` remain supported. Include an `evaluator_id`

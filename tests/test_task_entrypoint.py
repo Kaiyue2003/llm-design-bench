@@ -162,10 +162,15 @@ def test_registered_numerical_evaluator_needs_no_fidelity_api(tmp_path, monkeypa
     # An extension may use a context-free OfflineProblem and a raw-array oracle.
     def trial(seed):
         problem = make_task("synthetic-sphere", logged_samples=16).build_problem(seed)
+        description = problem.metadata.description
+        assert description is not None
         problem = replace(
             problem,
             train_context=torch.empty(problem.sample_count, 0),
             target_context=torch.empty(0),
+            metadata=replace(
+                problem.metadata, description=replace(description, context_variables=())
+            ),
         )
         return BenchmarkTrial(Sphere(), problem, problem.train_utility.numpy())
 
