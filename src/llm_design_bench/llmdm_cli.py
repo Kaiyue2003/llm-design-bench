@@ -22,9 +22,16 @@ from llm_design_bench.evaluation.llmdm_protocol import (
 from llm_design_bench.evaluation.formal_methods import FORMAL_METHOD_IDS
 from llm_design_bench.memory_cli import app as memory_app
 from llm_design_bench.optimizers.registry import get_method_metadata
+from llm_design_bench.registry import task_names
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 app.add_typer(memory_app, name="memory")
+
+
+@app.command()
+def tasks() -> None:
+    """List registered task names without reading datasets or running methods."""
+    typer.echo(json.dumps(task_names(), indent=2))
 
 
 @app.command()

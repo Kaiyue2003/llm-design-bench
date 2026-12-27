@@ -10,7 +10,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import torch
 
+from llm_design_bench.evaluation.formal_methods import DOUBLE_METHODS
 from llm_design_bench.evaluation.report_scores import validate_report_scores
 from llm_design_bench.evaluation.run_artifacts import (
     atomic_bytes,
@@ -20,6 +22,9 @@ from llm_design_bench.evaluation.run_artifacts import (
 from llm_design_bench.evaluation.seed_contracts import (
     validate_seed_contracts,
 )
+from llm_design_bench.evaluation.seed_persistence import read_seed_rows
+from llm_design_bench.evaluation.seed_types import DesignEvaluator, SeedEvaluator
+from llm_design_bench.evaluation.source_identity import package_source_identity
 from llm_design_bench.evaluation.seed_runner import (
     DEFAULT_SEED_BENCHMARK_CONFIG,
     RESULT_SCHEMA_VERSION,
@@ -31,7 +36,9 @@ from llm_design_bench.evaluation.seed_runner import (
     summarize_seed_results,
     validate_existing_result_config,
 )
+from llm_design_bench.optimizers.registry import method_names
 from llm_design_bench.problem import OfflineProblem
+from llm_design_bench.tasks.base import BenchmarkTask, TaskRun
 
 UNIFIED_RESULTS_FILENAME = "method_seed_results.csv"
 UNIFIED_SUMMARY_FILENAME = "method_seed_summary.csv"
@@ -55,7 +62,7 @@ UNIFIED_REPORT_FILENAMES = (
 class BenchmarkTrial:
     """Evaluator-owned objects and references for one paired trial seed."""
 
-    evaluator_task: Any
+    evaluator_task: DesignEvaluator | SeedEvaluator[Any]
     problem: OfflineProblem
     reference_utility: np.ndarray
     dataset_seed: int | None = None
@@ -71,10 +78,10 @@ class BenchmarkTrial:
             d_best = float(self.problem.train_utility.max().detach().cpu())
         if not math.isfinite(d_best):
             raise ValueError("d_best_utility must be finite")
-        if not hasattr(self.evaluator_task, "at_target_fidelity"):
-            raise TypeError("evaluator_task must define at_target_fidelity")
-        if not hasattr(self.evaluator_task, "predict"):
-            raise TypeError("evaluator_task must define predict")
+        if not callable(getattr(self.evaluator_task, "evaluate", None)):
+            for name in ("at_target_fidelity", "predict"):
+                if not callable(getattr(self.evaluator_task, name, None)):
+                    raise TypeError(f"evaluator_task must define {name} or evaluate")
         object.__setattr__(self, "reference_utility", reference.copy())
         object.__setattr__(self, "d_best_utility", float(d_best))
 
@@ -83,8 +90,10 @@ TrialFactory = Callable[[int], BenchmarkTrial]
 
 
 @dataclass(frozen=True)
-class BenchmarkTaskSpec:
-    """A task whose factory builds the data boundary for each paired seed."""
+class BenchmarkTaskSpec(BenchmarkTask[OfflineProblem, "UnifiedBenchmarkResult"]):
+    """Continuous task backed by the existing paired-seed evaluator."""
+
+    method_kind = "offline_bbo"
 
     task_id: str
     display_name: str
@@ -93,6 +102,7 @@ class BenchmarkTaskSpec:
     category_display_name: str
     trial_factory: TrialFactory
     normalization_reference_id: str = "full_logged_reference"
+    evaluator_id: str | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -107,6 +117,41 @@ class BenchmarkTaskSpec:
                 raise ValueError(f"{name} must not be empty")
         if not callable(self.trial_factory):
             raise TypeError("trial_factory must be callable")
+
+    @property
+    def method_ids(self) -> tuple[str, ...]:
+        return method_names()
+
+    def build_problem(self, seed: int) -> OfflineProblem:
+        # A frozen data task can reuse one trial across runs. Never hand out
+        # a mutable reference to the tensors owned by that trial.
+        problem = self.trial_factory(seed).problem
+        return problem.to(problem.train_designs.device, copy=True)
+
+    def run(self, request: TaskRun) -> UnifiedBenchmarkResult:
+        if request.resume and not self.evaluator_id:
+            raise ValueError("resume requires a versioned evaluator or a frozen data bundle")
+        source = package_source_identity()
+        methods = tuple(
+            MethodSpec(name, dtype=torch.float64 if name in DOUBLE_METHODS else torch.float32)
+            for name in request.methods
+        )
+        config = SeedBenchmarkConfig(
+            experiment_id=request.experiment_id,
+            seeds=request.seeds,
+            candidate_budget=request.candidate_budget or 128,
+            results_dir=request.results_dir,
+            device=request.device,
+            save_artifacts=True,
+            resume=request.resume,
+            phase="exploratory",
+            package_commit=source["git_commit"],
+            provenance={
+                "package_source_sha256": source["sha256"],
+                "evaluator_id": self.evaluator_id,
+            },
+        )
+        return run_benchmark_suite((self,), methods, config=config)
 
 
 @dataclass(frozen=True)
@@ -253,7 +298,7 @@ def _write_unified_report_locked(
     existing = output / UNIFIED_RESULTS_FILENAME
     if config is not None and existing.exists():
         per_seed = merge_result_rows(
-            pd.read_csv(existing),
+            read_seed_rows(existing),
             per_seed,
             # Every current row has already passed the attempt-level policy;
             # repeated report generation merely resumes that immutable result.

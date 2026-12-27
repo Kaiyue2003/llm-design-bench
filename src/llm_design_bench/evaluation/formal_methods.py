@@ -4,6 +4,8 @@ The roster is not a training budget or a frozen plan. Custom registered methods
 can also use the protocol.
 """
 
+DOUBLE_METHODS = frozenset({"bo_qei", "ga_on_gp", "bdi"})
+
 FORMAL_METHOD_IDS = (
     "best_logged",
     "random_search",

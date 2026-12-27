@@ -1,3 +1,4 @@
+from llm_design_bench.evaluation.seed_types import DesignEvaluator
 from llm_design_bench.evaluation.seed_runner import (
     DEFAULT_METHOD_SEEDS,
     RESULT_SCHEMA_VERSION,
@@ -31,6 +32,7 @@ __all__ = [
     "RESULT_SCHEMA_VERSION",
     "BenchmarkTaskSpec",
     "BenchmarkTrial",
+    "DesignEvaluator",
     "MethodSpec",
     "SeedBenchmarkConfig",
     "SeedBenchmarkResult",

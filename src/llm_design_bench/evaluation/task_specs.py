@@ -76,6 +76,7 @@ def make_synthetic_task_spec(
         category_display_name=CATEGORY_DISPLAY_NAMES[function_spec.category],
         trial_factory=trial_factory,
         normalization_reference_id=(f"synthetic_{function_spec.name}_paired_logged"),
+        evaluator_id=f"synthetic-{function_spec.name}",
     )
 
 

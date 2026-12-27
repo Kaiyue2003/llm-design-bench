@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -22,13 +21,13 @@ from llm_design_bench.evaluation.data_manifest import (
     FrozenDataManifest,
     make_frozen_data_recipes_task_spec,
 )
+from llm_design_bench.evaluation.formal_methods import DOUBLE_METHODS
 from llm_design_bench.evaluation.run_artifacts import verify_successful_attempt
 from llm_design_bench.evaluation.plan_types import (
     FrozenMethodPlan,
     MethodPlanEntry,
     MethodPlanPayload,
     MethodRequest,
-    PackageSourceIdentity,
     SharedSettings,
     read_plan_shape,
 )
@@ -38,6 +37,7 @@ from llm_design_bench.evaluation.seed_runner import (
     SeedBenchmarkConfig,
     resolved_method_config,
 )
+from llm_design_bench.evaluation.source_identity import package_source_identity
 from llm_design_bench.evaluation.unified_report import (
     BenchmarkTaskSpec,
     UnifiedBenchmarkResult,
@@ -46,7 +46,6 @@ from llm_design_bench.evaluation.unified_report import (
 from llm_design_bench.optimizers.registry import make_method
 
 PROTOCOL_ID = "llmdm_scale_stratified_v1"
-DOUBLE_METHODS = frozenset({"bo_qei", "ga_on_gp", "bdi"})
 
 
 def shared_settings() -> SharedSettings:
@@ -85,42 +84,6 @@ def _canonical(value: Any) -> bytes:
 
 def _digest(value: Any) -> str:
     return hashlib.sha256(_canonical(value)).hexdigest()
-
-
-def package_source_identity() -> PackageSourceIdentity:
-    """Hash installed Python sources; commit alone cannot identify dirty code."""
-    package = Path(__file__).resolve().parents[1]
-    sources = {
-        path.relative_to(package).as_posix(): hashlib.sha256(
-            path.read_bytes().replace(b"\r\n", b"\n")
-        ).hexdigest()
-        for path in sorted(package.rglob("*.py"))
-    }
-    checkout = package.parent.parent
-    commit = None
-    dirty = None
-    if (checkout / ".git").exists():
-        try:
-            prefix = ["git", "-c", f"safe.directory={checkout.as_posix()}"]
-            commit = subprocess.check_output(
-                [*prefix, "rev-parse", "HEAD"],
-                cwd=checkout,
-                text=True,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-            ).strip()
-            dirty = bool(
-                subprocess.check_output(
-                    [*prefix, "status", "--porcelain"],
-                    cwd=checkout,
-                    text=True,
-                    stderr=subprocess.DEVNULL,
-                    timeout=10,
-                ).strip()
-            )
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return {"sha256": _digest(sources), "git_commit": commit, "git_dirty": dirty}
 
 
 def _validate_name(value: str, name: str) -> None:

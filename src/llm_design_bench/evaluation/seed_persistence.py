@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -217,12 +218,18 @@ def merge_result_rows(
     return pd.concat([old.drop(index=overlap), new], ignore_index=True)
 
 
+def read_seed_rows(path: Path) -> pd.DataFrame:
+    """Keep identifiers such as '001' and 'NA' intact across progress writes."""
+    ids = ("experiment_id", "task_id", "method_id", "run_id")
+    return pd.read_csv(path, converters=dict.fromkeys(ids, str))
+
+
 def validate_existing_result_config(config: SeedBenchmarkConfig) -> pd.DataFrame | None:
     """Reject incompatible experiment shards before allocating another trial."""
     path = config.results_dir / "method_seed_results.csv"
     if not config.save_artifacts or not path.exists():
         return None
-    previous = pd.read_csv(path)
+    previous = read_seed_rows(path)
     expected = {
         "experiment_id": config.experiment_id,
         "phase": config.phase,
@@ -280,7 +287,7 @@ def _write_seed_progress(
         # Existing rows from this invocation are derived from the same immutable
         # attempts; merging them is equivalent to resuming those saved rows.
         frame = merge_result_rows(
-            pd.read_csv(path),
+            read_seed_rows(path),
             frame,
             resume=True,
             infrastructure_retry_reason=config.infrastructure_retry_reason,

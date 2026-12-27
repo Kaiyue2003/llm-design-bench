@@ -9,8 +9,9 @@ from llm_design_bench.problem import (
     ProblemMetadata,
     RunContext,
 )
-from llm_design_bench.registry import make
+from llm_design_bench.registry import make, make_task, register_task, task_names
 from llm_design_bench.spaces import BoxSpace, DesignSpace, SimplexSpace
+from llm_design_bench.tasks.base import BenchmarkTask, TaskRun, run_task
 from llm_design_bench.types import CandidateBatch
 from llm_design_bench.transforms import (
     FittedProblemTransforms,
@@ -23,6 +24,7 @@ from llm_design_bench.transforms import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "BenchmarkTask",
     "BoxSpace",
     "CandidateBatch",
     "DesignSpace",
@@ -37,10 +39,15 @@ __all__ = [
     "RunContext",
     "SimplexSpace",
     "TensorStandardizer",
+    "TaskRun",
     "__version__",
     "make",
+    "make_task",
     "prepare_offline_problem",
+    "register_task",
+    "run_task",
     "split_offline_dataset",
+    "task_names",
 ]
 
 

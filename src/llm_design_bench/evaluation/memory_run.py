@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 from uuid import uuid4
 
 from llm_design_bench.evaluation.memory_decisions import (
@@ -21,11 +21,7 @@ from llm_design_bench.evaluation.memory_plan import (
     save_memory_plan,
     validate_memory_plan,
 )
-from llm_design_bench.evaluation.memory_protocol import (
-    MemoryManifest,
-    MemoryPartition,
-    selector_view,
-)
+from llm_design_bench.evaluation.memory_protocol import MemoryManifest
 from llm_design_bench.evaluation.memory_replay_io import evaluate_saved_memory_decisions
 from llm_design_bench.evaluation.memory_run_io import (
     MemoryRunOutcome,
@@ -37,6 +33,7 @@ from llm_design_bench.evaluation.memory_run_io import (
 )
 from llm_design_bench.evaluation.run_artifacts import atomic_json, result_directory_lock
 from llm_design_bench.optimizers.memory_selector import create_memory_selector
+from llm_design_bench.tasks.memory_task import MemoryTask
 from llm_design_bench.tasks.memory_types import MemoryDataset
 
 
@@ -115,18 +112,19 @@ def _execute_attempt(
             selector = create_memory_selector(
                 method_id, method_seed=seed, config=spec.config
             )
-            selector.fit(selector_view(dataset, manifest, "train"))
-            # validate_memory_plan has already limited the frozen partition.
-            view = selector_view(
-                dataset, manifest, cast(MemoryPartition, plan.partition)
-            )
+            problem = MemoryTask(
+                dataset=dataset,
+                manifest=manifest,
+                partition=cast(Literal["validation", "holdout"], plan.partition),
+            ).build_problem(seed)
+            selector.fit(problem.training_view)
             batch = prepare_memory_decisions(
                 dataset,
                 manifest,
                 partition=plan.partition,
                 method_id=method_id,
                 method_seed=seed,
-                decisions=selector.select(view.queries),
+                decisions=selector.select(problem.queries),
             )
             save_memory_decisions(batch, choices, dataset=dataset, manifest=manifest)
         batch = checked_choices(choices, dataset, manifest, identity)
