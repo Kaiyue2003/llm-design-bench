@@ -6,6 +6,11 @@ factory. Calling `make_task(name, **settings)` binds the data and returns a
 report ID `ackley`. A task's `method_kind` identifies its decision interface and
 `method_ids` lists the methods registered for that interface.
 
+Every `BenchmarkTask` must provide a `TaskDescription`. Read
+`task.description.prompt_text()` to inspect the task without generating a trial.
+Each method can decide whether to use the text. Give methods only the public
+problem or its allowed fields. The task itself stays with the evaluator.
+
 | Factory | Required inputs | Method input | Submission | Return from run_task |
 | --- | --- | --- | --- | --- |
 | `synthetic-<function>` | Optional `logged_samples` | `OfflineProblem` | Bounded design matrix | `UnifiedBenchmarkResult` |
@@ -27,11 +32,11 @@ Pass `generate=` for a custom generator, or install vLLM on the GPU evaluator.
 The split CPU/GPU workflow is documented in `scripts/rag_methods.py`. Use
 a fresh results directory when the generator, cache or proposals change.
 
-The task instance belongs to the evaluator. Pass only the output of
-`task.build_problem(seed)` or its sanitized fields to a method. Numerical
-methods get isolated tensors. A memory selector gets training examples during
-fit and queries without rewards during selection. Validation and holdout use
-the same task-level split across method seeds.
+`task.build_problem(seed).description` matches `task.description` for every
+built-in task. Numerical methods get isolated tensors and can also read
+`problem.metadata.description`. A memory selector can read `view.description`
+during `fit` and receives queries without rewards during selection. Validation
+and holdout use the same task-level split across method seeds.
 
 ```python
 from llm_design_bench import make_task, run_task
@@ -72,8 +77,9 @@ the simulator weights. For formal LLM-DM experiments use the
 1. For a continuous problem, use `BenchmarkTaskSpec` from
    `llm_design_bench.evaluation`. Its `trial_factory(seed)` returns a
    `BenchmarkTrial` with the visible `OfflineProblem`, evaluator and reference
-   utilities. Supply a [TaskDescription](ADDING_TASKS.md) matching the visible
-   columns. Use an empty context tuple for a context-free problem.
+   utilities. Pass the same [TaskDescription](ADDING_TASKS.md) as the required
+   `description=` keyword to `BenchmarkTaskSpec` and to each trial's
+   `ProblemMetadata`. Use an empty context tuple for a context-free problem.
    A `DesignEvaluator` implements `evaluate(designs)` and returns one
    finite maximization utility per row, in submission order. Validation of
    design-space constraints happens before evaluation. Existing evaluators with
@@ -81,7 +87,8 @@ the simulator weights. For formal LLM-DM experiments use the
    that changes with external assets or custom scoring code to enable resume.
 2. For a different decision type, subclass
    `BenchmarkTask[ProblemType, ReportType]`. Supply `task_id`, `method_kind`,
-   `method_ids`, `build_problem(seed)` and `run(request: TaskRun)`. Keep private
+   `description`, `method_ids`, `build_problem(seed)` and `run(request: TaskRun)`.
+   Share the description through the method's public input. Keep private
    labels and score lookup in the backend. Validate and persist submissions
    before consulting the evaluator. The [memory adapter](../src/llm_design_bench/tasks/memory_task.py)
    shows how to reuse an existing audited backend.

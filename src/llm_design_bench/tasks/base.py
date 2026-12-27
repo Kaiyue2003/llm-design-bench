@@ -12,6 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from llm_design_bench._integer_parameters import require_integer
+from llm_design_bench.problem import TaskDescription
 from llm_design_bench.types import CandidateBatch
 
 ProblemT = TypeVar("ProblemT")
@@ -67,6 +68,11 @@ class BenchmarkTask(ABC, Generic[ProblemT, ResultT]):
 
     @property
     @abstractmethod
+    def description(self) -> TaskDescription:
+        """Public task semantics, independent of the seed and hidden outcomes."""
+
+    @property
+    @abstractmethod
     def method_ids(self) -> tuple[str, ...]:
         """Registered methods for this task's decision interface."""
 
@@ -77,6 +83,12 @@ class BenchmarkTask(ABC, Generic[ProblemT, ResultT]):
     @abstractmethod
     def run(self, request: TaskRun) -> ResultT:
         """Run the native backend, committing decisions before scoring."""
+
+
+def validate_task_description(task: BenchmarkTask[ProblemT, ResultT]) -> None:
+    """Check third-party tasks too, without constructing a problem or a trial."""
+    if not isinstance(task.description, TaskDescription):
+        raise TypeError(f"task {task.task_id!r} must provide a TaskDescription")
 
 
 def run_task(
@@ -93,6 +105,7 @@ def run_task(
     """Run a task using its own evaluation rules and return its native report."""
     if not isinstance(task, BenchmarkTask):
         raise TypeError("run_task requires a BenchmarkTask from make_task()")
+    validate_task_description(task)
     if isinstance(methods, str):
         raise TypeError("pass a sequence of method IDs, e.g. methods=('rank1',)")
     request = TaskRun(

@@ -17,8 +17,10 @@ task and metric tests do not require those external assets.
 ## Changes
 
 - Keep optimizer inputs restricted to the logged dataset in offline mode.
-- Give every new task a `TaskDescription` with one entry per visible column and
-  nothing that leaks the optimum or hidden rows; see `docs/ADDING_TASKS.md`.
+- Give every `BenchmarkTask` a public `description` that explains the decision,
+  visible context and score. Keep hidden outcomes and optima out of the text.
+  For numerical tasks describe each visible column in order. See
+  [Adding a Task](docs/ADDING_TASKS.md).
 - Report objective minimization tasks as maximization utilities using
   `utility = -objective`.
 - Add focused tests for behavior changes.

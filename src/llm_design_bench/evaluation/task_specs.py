@@ -18,7 +18,6 @@ from llm_design_bench.tasks.data_recipes import (
     DOMAIN_ORDER,
     MODEL_SCALE_LABELS,
     DataRecipesTask,
-    data_recipes_description,
 )
 from llm_design_bench.tasks.lorahub import (
     BUNDLED_SHA256,
@@ -61,6 +60,7 @@ def make_rag_task_spec(
     return BenchmarkTaskSpec(
         task_id=task.name, display_name="HotpotQA RAG", suite="rag",
         category="retrieval", category_display_name="Retrieval",
+        description=task.description,
         trial_factory=lambda seed: trial,
         normalization_reference_id=f"{rag_spec.SPEC_VERSION}_full_logged",
     )
@@ -83,6 +83,8 @@ def make_synthetic_task_spec(
             f"unknown synthetic function {function_name!r}; available: {available}"
         ) from exc
 
+    description = synthetic_description(function_spec)
+
     def trial_factory(seed: int) -> BenchmarkTrial:
         task = SyntheticFunctionTask(
             function_name,
@@ -95,7 +97,7 @@ def make_synthetic_task_spec(
                 task_name=task.name,
                 objective_name=task.name,
                 source=task.spec.source,
-                description=synthetic_description(task.spec),
+                description=description,
                 extra={
                     "logged_samples": logged_samples,
                     "utility_transform": "negative_objective",
@@ -116,6 +118,7 @@ def make_synthetic_task_spec(
         suite="synthetic",
         category=function_spec.category,
         category_display_name=CATEGORY_DISPLAY_NAMES[function_spec.category],
+        description=description,
         trial_factory=trial_factory,
         normalization_reference_id=(f"synthetic_{function_spec.name}_paired_logged"),
         evaluator_id=f"synthetic-{function_spec.name}",
@@ -182,7 +185,7 @@ def make_data_recipes_task_spec(
             task_name=task_id,
             objective_name=visible_task.metric.name,
             source="data-recipes",
-            description=data_recipes_description(visible_task.metric),
+            description=full_task.description,
             extra={
                 "setting": setting,
                 "logged_model_scale": logged_model_scale,
@@ -220,6 +223,7 @@ def make_data_recipes_task_spec(
         suite="data_mixture",
         category="data_mixture",
         category_display_name="Data Mixture",
+        description=full_task.description,
         trial_factory=trial_factory,
         normalization_reference_id=f"data_recipes_metric_{metric_index}_full_logged",
     )
@@ -256,7 +260,7 @@ def make_lorahub_task_spec(
             task_name=adapter.name,
             objective_name=adapter.metric.name,
             source="lorahub",
-            description=adapter.spec.description(),
+            description=adapter.description,
             extra={"training_utility_transform": "reference_minmax"},
         ),
     )
@@ -272,6 +276,7 @@ def make_lorahub_task_spec(
         suite="lorahub",
         category=adapter.category,
         category_display_name=adapter.category_display_name,
+        description=adapter.description,
         trial_factory=lambda seed: trial,
         normalization_reference_id=f"{adapter.name}_full_{identity}",
     )

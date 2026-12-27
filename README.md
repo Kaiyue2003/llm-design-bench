@@ -10,13 +10,15 @@ for cross-entropy, `utility = -loss`.
 ## Task API
 
 Use `llm-design-bench tasks` to list registered task names without opening any
-datasets. The same Python interface runs continuous optimization and memory
-selection with their respective evaluation rules.
+datasets. Every task provides a description of the decision, visible context
+and score. Methods can use this text or ignore it. Continuous optimization and
+memory selection keep their own evaluation rules.
 
 ```python
 from llm_design_bench import make_task, run_task
 
 task = make_task("synthetic-ackley", logged_samples=32)
+print(task.description.prompt_text())
 report = run_task(
     task, methods=("random_search", "sobol"), seeds=(0,),
     candidate_budget=4, experiment_id="example", results_dir="results/ackley-demo",

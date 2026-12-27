@@ -12,6 +12,27 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import ClassVar
+
+from llm_design_bench.problem import TaskDescription
+
+
+MEMORY_DESCRIPTION = TaskDescription(
+    summary=(
+        "Choose memories to help an agent answer each query. Each training example "
+        "pairs a query and a recorded selection with its observed answer score."
+    ),
+    design_variables=(
+        "Return one ordered tuple of memory IDs per query. Select no memories, "
+        "one memory at rank 1 through 8, or the pair at ranks 1 and 2 in that order.",
+    ),
+    context_variables=(
+        "The agent's context before the selection.",
+        "The original list of candidate memories, each with an ID, title and text. "
+        "Ranks start at 1.",
+    ),
+    utility="Maximize the recorded answer F1 for the selected action.",
+)
 
 
 def _tuples(instance: object, *names: str) -> None:
@@ -136,6 +157,7 @@ class MemoryTrainingExample:
 
 @dataclass(frozen=True, slots=True)
 class MemorySelectorView:
+    description: ClassVar[TaskDescription] = MEMORY_DESCRIPTION
     queries: tuple[MemoryQuery, ...]
     training_examples: tuple[MemoryTrainingExample, ...]
 

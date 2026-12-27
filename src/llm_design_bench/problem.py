@@ -21,10 +21,12 @@ if TYPE_CHECKING:
 class TaskDescription:
     """Plain-language task context for methods that read text, such as LLM optimizers.
 
-    Every column a method can see gets one entry, in column order:
+    Describe the decisions a method can make and the context it observes.
+    For numerical problems each visible column gets one entry, in column order:
     ``design_variables`` describes ``train_designs`` and ``context_variables``
     describes ``train_context`` and ``target_context``. ``OfflineProblem`` checks
-    the counts, and every task that enters a benchmark run must provide one.
+    the counts. Other tasks can describe structured decisions such as a memory
+    selection without converting them to numerical columns.
 
     State meaning, not numbers the tensors already carry (bounds, sizes, data).
     Never state the optimum or the best reachable utility, anything about rows
@@ -35,9 +37,9 @@ class TaskDescription:
     summary: str
     """What is optimized, what one logged row is, where final candidates are scored."""
     design_variables: tuple[str, ...]
-    """Per design column, in order: what the value means and any constraint."""
+    """Decisions and their constraints, in column order for numerical tasks."""
     context_variables: tuple[str, ...]
-    """Per context column, in order; say so when a column carries no information."""
+    """Visible context, in column order for numerical tasks."""
     utility: str
     """What y measures, for example "negative loss, higher is better"."""
 
@@ -150,6 +152,11 @@ class OfflineProblem:
         self.design_space.validate(self.train_designs)
 
     @property
+    def description(self) -> TaskDescription | None:
+        """Always present for benchmark trials. Standalone problems may omit it."""
+        return self.metadata.description
+
+    @property
     def sample_count(self) -> int:
         return len(self.train_designs)
 
@@ -252,10 +259,12 @@ class OfflineProblem:
         if metadata is None:
             metric = getattr(task, "metric", None)
             objective_name = getattr(metric, "name", getattr(task, "name", "utility"))
+            description = getattr(task, "description", None)
             metadata = ProblemMetadata(
                 task_name=str(getattr(task, "name", task.__class__.__name__)),
                 objective_name=str(objective_name),
                 source=task.__class__.__module__,
+                description=description if isinstance(description, TaskDescription) else None,
             )
         return cls(
             train_designs=designs,

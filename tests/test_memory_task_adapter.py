@@ -5,7 +5,7 @@ from dataclasses import FrozenInstanceError, fields
 import pytest
 from memory_fixtures import write_memory_release
 
-from llm_design_bench import BenchmarkTask, make_task, run_task, task_names
+from llm_design_bench import BenchmarkTask, TaskDescription, make_task, run_task, task_names
 from llm_design_bench.evaluation.memory_plan import load_memory_plan
 from llm_design_bench.evaluation.memory_protocol import (
     MemorySplitConfig,
@@ -35,6 +35,13 @@ def test_memory_problem_is_fixed_and_only_training_has_labels(prepared, partitio
     assert task.method_kind == "memory_selector"
     assert task.method_ids == ("empty", "rank1", "top2", "uniform")
     problem = task.build_problem(seed=0)
+    assert isinstance(task.description, TaskDescription)
+    assert task.description == problem.description == problem.training_view.description
+    text = task.description.prompt_text()
+    assert "one ordered tuple" in text and "rank 1 through 8" in text
+    assert "ranks 1 and 2 in that order" in text and "answer F1" in text
+    assert manifest.train_task_ids[0] not in text
+    assert all(query.context_id not in text for query in problem.queries)
     assert problem == task.build_problem(seed=38)
     assert {field.name for field in fields(problem)} == {"training_view", "queries"}
     assert problem.training_view == selector_view(dataset, manifest, "train")

@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import ClassVar, Literal
 
 from llm_design_bench.evaluation.memory_plan import freeze_memory_plan
 from llm_design_bench.evaluation.memory_protocol import MemoryManifest, selector_view
 from llm_design_bench.evaluation.memory_run_io import MemoryRunOutcome
 from llm_design_bench.optimizers.memory_baselines import MEMORY_BASELINE_IDS
+from llm_design_bench.problem import TaskDescription
 from llm_design_bench.tasks.base import BenchmarkTask, TaskRun
 from llm_design_bench.tasks.memory_types import (
+    MEMORY_DESCRIPTION,
     MemoryDataset,
     MemoryQuery,
     MemorySelectorView,
@@ -21,6 +23,7 @@ from llm_design_bench.tasks.memory_types import (
 class MemoryProblem:
     """Only training examples have labels. Evaluation queries are outcome-free."""
 
+    description: ClassVar[TaskDescription] = MEMORY_DESCRIPTION
     training_view: MemorySelectorView
     queries: tuple[MemoryQuery, ...]
 
@@ -30,6 +33,7 @@ class MemoryTask(BenchmarkTask[MemoryProblem, tuple[MemoryRunOutcome, ...]]):
 
     task_id = "memory"
     method_kind = "memory_selector"
+    description = MEMORY_DESCRIPTION
 
     def __init__(
         self,

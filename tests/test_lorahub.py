@@ -42,6 +42,7 @@ def test_registered_task_preserves_metric_and_split(bundle, name, tmp_path):
     problem = task.build_problem(0)
     assert not calls and problem.train_designs.shape == (4000, 196)
     description = problem.metadata.description
+    assert task.description == problem.description == description
     assert len(description.design_variables) == 196
     assert ("ROUGE-L" if name == "dialogsum" else "exact-match") in description.utility
     report = run_task(

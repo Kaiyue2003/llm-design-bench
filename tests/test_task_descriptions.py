@@ -102,9 +102,11 @@ def test_data_recipes_description_matches_every_metric(metric):
 
 @pytest.mark.parametrize("name", sorted(SYNTHETIC_FUNCTIONS))
 def test_synthetic_prompt_text_never_names_the_function(name):
-    trial = make_synthetic_task_spec(name, logged_samples=4).trial_factory(0)
+    task = make_synthetic_task_spec(name, logged_samples=4)
+    trial = task.build_trial(0)
     metadata = trial.problem.metadata
-    text = metadata.description.prompt_text().lower()
+    assert metadata.description == task.description
+    text = task.description.prompt_text().lower()
     spec = SYNTHETIC_FUNCTIONS[name]
     for label in {
         metadata.task_name,

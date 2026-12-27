@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from llm_design_bench.tasks.base import BenchmarkTask, Task
+from llm_design_bench.tasks.base import BenchmarkTask, Task, validate_task_description
 from llm_design_bench.tasks.data_recipes import DataRecipesTask
 from llm_design_bench.tasks.lorahub import LORAHUB_TASKS, LoRAHubTask
 from llm_design_bench.tasks.rag_task import RagTask
@@ -62,6 +62,7 @@ def make_task(name: str, **kwargs: Any) -> BenchmarkTask[Any, Any]:
     task = _lookup(name).factory(**kwargs)
     if not isinstance(task, BenchmarkTask):
         raise TypeError(f"factory for {name!r} must return a BenchmarkTask")
+    validate_task_description(task)
     return task
 
 

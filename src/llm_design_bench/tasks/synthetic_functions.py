@@ -144,6 +144,7 @@ class SyntheticFunctionTask:
             raise ValueError("logged_samples must be positive")
 
         self.spec = spec
+        self.description = synthetic_description(spec)
         self.name = spec.name
         self.display_name = spec.display_name
         self.category = spec.category

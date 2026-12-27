@@ -129,6 +129,7 @@ class DataRecipesTask:
         self.root = self._resolve_root(data_recipes_root)
         self.metric_index = metric_index
         self.metric = METRICS[metric_index]
+        self.description = data_recipes_description(self.metric)
         self.logged_model_scale = logged_model_scale
         self.device = device
         self.simplex_tolerance = simplex_tolerance
