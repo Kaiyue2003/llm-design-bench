@@ -48,6 +48,13 @@ def _task_spec(
     target: np.ndarray,
     evaluators: list[SuiteEvaluator],
 ) -> BenchmarkTaskSpec:
+    description = TaskDescription(
+        summary="Toy mixture task.",
+        design_variables=("Share A.", "Share B.", "Share C."),
+        context_variables=("Model size.", "Training steps."),
+        utility="Negative toy loss.",
+    )
+
     def trial_factory(seed: int) -> BenchmarkTrial:
         offset = (seed - 38) * 0.01
         designs = torch.tensor(
@@ -73,12 +80,7 @@ def _task_spec(
             metadata=ProblemMetadata(
                 task_name=task_id,
                 objective_name="toy_loss",
-                description=TaskDescription(
-                    summary="Toy mixture task.",
-                    design_variables=("Share A.", "Share B.", "Share C."),
-                    context_variables=("Model size.", "Training steps."),
-                    utility="Negative toy loss.",
-                ),
+                description=description,
             ),
         )
         reference = np.concatenate([utility, np.array([-1.0, 0.0])])
@@ -97,6 +99,7 @@ def _task_spec(
         category="continuous",
         category_display_name="Continuous",
         trial_factory=trial_factory,
+        description=description,
         normalization_reference_id=f"{task_id}_full_reference",
     )
 

@@ -26,6 +26,7 @@ def test_registered_rag_trial_keeps_reference_and_generation_outside_search(tmp_
 
     task = make_task("rag-hotpotqa", root=tmp_path, generate=generate)
     problem = task.build_problem(0)
+    assert task.description == problem.description == RagTask.description
     assert not calls and problem.sample_count == 3
     assert len(problem.metadata.description.design_variables) == spec.DIMENSION
     assert problem.metadata.description.utility.startswith("Mean answer F1")

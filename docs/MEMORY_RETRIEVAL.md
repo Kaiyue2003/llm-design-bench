@@ -53,6 +53,10 @@ the loader does not selectively discard outcomes.
 
 Only `MemorySelectorView` should be passed to a method:
 
+- `description`: the same public `TaskDescription` as on `MemoryTask` and
+  `MemoryProblem`. A selector can read `view.description.prompt_text()` in
+  `fit`. The text describes legal choices and scoring and is identical for
+  train, validation and holdout.
 - `queries`: query/task/context identifiers, agent name, pre-decision context
   text, and ordered candidate memories containing only ID, text, and title.
 - `training_examples`: selected memory IDs and observed reward, attached to the

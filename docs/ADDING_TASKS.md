@@ -2,6 +2,18 @@
 
 ## How a task enters the benchmark
 
+Every [registered task](TASK_API.md) provides a `TaskDescription` through
+`task.description`. Define it from the task's public rules and settings, so
+reading it never runs an evaluation or samples a seed. Methods may ignore it.
+
+For structured decisions, describe what to choose in `design_variables` and
+what the method observes in `context_variables`. For example, the
+[memory selector](MEMORY_RETRIEVAL.md) chooses one ordered tuple of IDs per
+query. Its description explains the allowed ranks, the visible candidates and
+the answer F1 objective. It contains no individual queries or outcomes.
+
+## Numerical tasks
+
 A numerical task reaches benchmark runs through a `BenchmarkTaskSpec`. Its
 `trial_factory(seed)` returns a `BenchmarkTrial` holding two sides:
 
@@ -9,18 +21,13 @@ A numerical task reaches benchmark runs through a `BenchmarkTaskSpec`. Its
 - the method-visible `OfflineProblem`: logged designs, context, utility, target
   context, design space and `ProblemMetadata`.
 
-For task registration and other decision types, including memory selection,
-see the [task API](TASK_API.md).
-
 Existing builders to copy: `make_synthetic_task_spec` and
 `make_data_recipes_task_spec` in `evaluation/task_specs.py`, and
 `make_frozen_data_recipes_task_spec` in `evaluation/data_manifest.py`.
 
-## Required: a task description
-
-Every `OfflineProblem` inside a `BenchmarkTrial` carries
-`ProblemMetadata(description=TaskDescription(...))`. Methods that read text,
-such as LLM optimizers, use it as the task's context in their prompt.
+Use the same description in `BenchmarkTaskSpec(description=..., ...)` and
+`ProblemMetadata(description=..., ...)` for every seed. The spec requires
+the keyword even when a custom trial factory already sets the metadata.
 
 `metadata.description.prompt_text()` is the only metadata a prompt may contain.
 Every other metadata field, including `task_name`, `objective_name`, `source` and
@@ -34,10 +41,10 @@ rows, bounds and target context come from the problem tensors.
 | `context_variables` | One entry per context column, such as model size; say "unused" for a constant column | one entry per `target_context` column, none blank |
 | `utility` | What y measures and how it relates to the raw metric, for example "negative loss, higher is better" | non-empty |
 
-The checks run in three places: `TaskDescription` rejects blank fields and
-non-tuple variable lists, `OfflineProblem` rejects a wrong number of entries,
-and `BenchmarkTrial` rejects a problem without a description. A task that skips
-it fails as soon as its first trial is built.
+`TaskDescription` rejects blank fields and non-tuple variable lists.
+`OfflineProblem` checks column counts. `BenchmarkTrial` requires a description,
+and `BenchmarkTaskSpec.build_trial(seed)` checks it against the task declaration
+before any method runs.
 
 ### Write meaning, not numbers
 
@@ -92,9 +99,8 @@ TaskDescription(
 )
 ```
 
-Keep the description next to the task's own code, as a function when it
-depends on a setting such as the metric, and pass it where the
-`ProblemMetadata` is built.
+Keep the description next to the task's own code. Build it from the selected
+metric if the task supports multiple objectives.
 
 ## Tests
 

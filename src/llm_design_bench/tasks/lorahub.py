@@ -199,6 +199,7 @@ class LoRAHubTask:
             raise ValueError(f"Unknown LoRAHub task: {task}")
         self.task = task
         self.spec = LORAHUB_TASKS[task]
+        self.description = self.spec.description()
         self.name = self.spec.task_id
         self.display_name = self.spec.display_name
         self.metric = self.spec.metric

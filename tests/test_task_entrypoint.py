@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from llm_design_bench import (
     BenchmarkTask,
     OfflineProblem,
+    TaskDescription,
     TaskRun,
     make,
     make_task,
@@ -55,6 +56,7 @@ def test_synthetic_problem_matches_legacy_dataset_for_each_seed() -> None:
         assert isinstance(dataset, SyntheticFunctionTask)
         expected = OfflineProblem.from_task(dataset)
         problem = task.build_problem(seed=seed)
+        assert task.description == problem.description == expected.description
         assert isinstance(problem, OfflineProblem)
         assert problem.sample_count == 16
         assert torch.equal(problem.train_designs, expected.train_designs)
@@ -84,6 +86,8 @@ def test_data_recipes_exposes_only_scale_stratified_rows(tmp_path: Path) -> None
     frozen = make_task("data-recipes-1b", data_recipes_root=root, bundle=bundle)
     assert frozen.evaluator_id == bundle.manifest_id
     view = frozen.build_problem(38)
+    assert task.description == problem.description == fixed.description == subset.description
+    assert frozen.description == view.description == task.description
     assert torch.equal(view.train_utility, subset.train_utility)
     view.train_utility.zero_()
     assert torch.equal(frozen.build_problem(38).train_utility, subset.train_utility)
@@ -160,23 +164,23 @@ def test_registered_numerical_evaluator_needs_no_fidelity_api(tmp_path, monkeypa
             return -np.square(designs).sum(axis=1)
 
     # An extension may use a context-free OfflineProblem and a raw-array oracle.
+    sphere = make_task("synthetic-sphere", logged_samples=16)
+    description = replace(sphere.description, context_variables=())
+
     def trial(seed):
-        problem = make_task("synthetic-sphere", logged_samples=16).build_problem(seed)
-        description = problem.metadata.description
-        assert description is not None
+        problem = sphere.build_problem(seed)
         problem = replace(
             problem,
             train_context=torch.empty(problem.sample_count, 0),
             target_context=torch.empty(0),
-            metadata=replace(
-                problem.metadata, description=replace(description, context_variables=())
-            ),
+            metadata=replace(problem.metadata, description=description),
         )
         return BenchmarkTrial(Sphere(), problem, problem.train_utility.numpy())
 
     def factory():
         return BenchmarkTaskSpec(
-            "sphere-demo", "Sphere", "custom", "box", "Box", trial, evaluator_id="v1"
+            "sphere-demo", "Sphere", "custom", "box", "Box", trial,
+            description=description, evaluator_id="v1",
         )
 
     register_task("sphere-demo", factory)
@@ -205,3 +209,55 @@ def test_task_factory_contract(monkeypatch):
         make_task("bad-task")
     with pytest.raises(KeyError, match="unknown task"):
         make_task("never-registered")
+
+
+def test_custom_task_requires_description_before_any_run(monkeypatch, tmp_path):
+    monkeypatch.setattr(registry, "_TASKS", registry._TASKS.copy())
+
+    class CustomTask(BenchmarkTask):
+        task_id = "custom"
+        method_kind = "custom_selector"
+        method_ids = ("select",)
+
+        def build_problem(self, seed):
+            pytest.fail("validation must not load any data")
+
+        def run(self, request):
+            pytest.fail("validation must precede execution")
+
+    with pytest.raises(TypeError, match="description"):
+        CustomTask()
+
+    class InvalidTask(CustomTask):
+        description = None
+
+    register_task("invalid", InvalidTask)
+    with pytest.raises(TypeError, match="TaskDescription"):
+        make_task("invalid")
+    with pytest.raises(TypeError, match="TaskDescription"):
+        run_task(
+            InvalidTask(), methods=("select",), seeds=(0,),
+            results_dir=tmp_path, experiment_id="invalid",
+        )
+
+
+def test_task_description_needs_no_trial_and_must_match_every_seed(tmp_path):
+    sphere = make_task("synthetic-sphere", logged_samples=4)
+
+    def unexpected_trial(seed):
+        pytest.fail("accessing a description must not generate a trial")
+
+    lazy = replace(sphere, trial_factory=unexpected_trial)
+    assert isinstance(lazy.description, TaskDescription)
+    assert lazy.description.prompt_text().strip()
+    with pytest.raises(TypeError, match="TaskDescription"):
+        replace(sphere, description=None)
+
+    inconsistent = replace(sphere, description=replace(sphere.description, utility="Changed"))
+    with pytest.raises(ValueError, match="trial description"):
+        inconsistent.build_problem(38)
+    with pytest.raises(ValueError, match="trial description"):
+        run_task(
+            inconsistent, methods=("best_logged",), seeds=(38,),
+            results_dir=tmp_path, experiment_id="inconsistent",
+        )

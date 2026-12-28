@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -37,8 +37,8 @@ from llm_design_bench.evaluation.seed_runner import (
     validate_existing_result_config,
 )
 from llm_design_bench.optimizers.registry import method_names
-from llm_design_bench.problem import OfflineProblem
-from llm_design_bench.tasks.base import BenchmarkTask, TaskRun
+from llm_design_bench.problem import OfflineProblem, TaskDescription
+from llm_design_bench.tasks.base import BenchmarkTask, TaskRun, validate_task_description
 
 UNIFIED_RESULTS_FILENAME = "method_seed_results.csv"
 UNIFIED_SUMMARY_FILENAME = "method_seed_summary.csv"
@@ -70,9 +70,8 @@ class BenchmarkTrial:
     d_best_utility: float | None = None
 
     def __post_init__(self) -> None:
-        # Every task reaches a benchmark run through here, so this is where a
-        # missing description is caught; OfflineProblem has checked its counts.
-        if self.problem.metadata.description is None:
+        # OfflineProblem checks column counts. Numerical trials require the text.
+        if self.problem.description is None:
             raise ValueError(
                 f"task {self.problem.metadata.task_name!r} has no TaskDescription; "
                 "set ProblemMetadata(description=...) as docs/ADDING_TASKS.md explains"
@@ -96,7 +95,7 @@ class BenchmarkTrial:
 TrialFactory = Callable[[int], BenchmarkTrial]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BenchmarkTaskSpec(BenchmarkTask[OfflineProblem, "UnifiedBenchmarkResult"]):
     """Continuous task backed by the existing paired-seed evaluator."""
 
@@ -108,10 +107,12 @@ class BenchmarkTaskSpec(BenchmarkTask[OfflineProblem, "UnifiedBenchmarkResult"])
     category: str
     category_display_name: str
     trial_factory: TrialFactory
+    description: TaskDescription = field(kw_only=True)
     normalization_reference_id: str = "full_logged_reference"
     evaluator_id: str | None = None
 
     def __post_init__(self) -> None:
+        validate_task_description(self)
         for name in (
             "task_id",
             "display_name",
@@ -129,10 +130,19 @@ class BenchmarkTaskSpec(BenchmarkTask[OfflineProblem, "UnifiedBenchmarkResult"])
     def method_ids(self) -> tuple[str, ...]:
         return method_names()
 
+    def build_trial(self, seed: int) -> BenchmarkTrial:
+        """Check that the method receives the task's declared description."""
+        trial = self.trial_factory(seed)
+        if not isinstance(trial, BenchmarkTrial):
+            raise TypeError("trial_factory must return BenchmarkTrial")
+        if trial.problem.description != self.description:
+            raise ValueError(f"trial description does not match task {self.task_id!r}")
+        return trial
+
     def build_problem(self, seed: int) -> OfflineProblem:
         # A frozen data task can reuse one trial across runs. Never hand out
         # a mutable reference to the tensors owned by that trial.
-        problem = self.trial_factory(seed).problem
+        problem = self.build_trial(seed).problem
         return problem.to(problem.train_designs.device, copy=True)
 
     def run(self, request: TaskRun) -> UnifiedBenchmarkResult:
@@ -211,9 +221,7 @@ def _run_benchmark_suite_locked(
     frames: list[pd.DataFrame] = []
     for task_spec in task_specs:
         for method_seed in config.seeds:
-            trial = task_spec.trial_factory(method_seed)
-            if not isinstance(trial, BenchmarkTrial):
-                raise TypeError("trial_factory must return BenchmarkTrial")
+            trial = task_spec.build_trial(method_seed)
             trial_config = replace(
                 config,
                 seeds=(method_seed,),

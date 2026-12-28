@@ -298,10 +298,14 @@ def test_failure_after_scores_clears_success_scores(tmp_path, monkeypatch):
 
 
 def _task(directory):
-    def factory(seed):
-        return BenchmarkTrial(Evaluator(directory), _problem(), np.array([-4.0, -1.0]))
+    problem = _problem()
 
-    return BenchmarkTaskSpec("toy", "Toy", "toy", "toy", "Toy", factory)
+    def factory(seed):
+        return BenchmarkTrial(Evaluator(directory), problem, np.array([-4.0, -1.0]))
+
+    return BenchmarkTaskSpec(
+        "toy", "Toy", "toy", "toy", "Toy", factory, description=problem.description
+    )
 
 
 def test_suite_merges_seed_shards_and_only_ranks_complete_set(tmp_path):

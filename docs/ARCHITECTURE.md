@@ -11,6 +11,11 @@ training examples, label-free queries and audited replay of discrete decisions.
 Each backend saves submissions before scoring. Only the evaluator owns hidden
 outcomes and references.
 
+All task families expose a seed-independent `task.description`. Each method
+can use the description through its public inputs or ignore it. Numerical
+methods receive it with the problem metadata. Memory selectors receive it
+through their training view, independently of which actions were scored.
+
 ## Continuous optimization
 
 ```text

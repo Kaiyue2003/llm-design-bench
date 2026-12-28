@@ -29,7 +29,6 @@ from llm_design_bench.tasks.data_recipes import (
     MODEL_SCALE_LABELS,
     DataRecipesTask,
     checked_relative_file,
-    data_recipes_description,
     file_sha256,
     python_source_sha256,
 )
@@ -479,7 +478,7 @@ def make_frozen_data_recipes_task_spec(
             task_name=task_id,
             objective_name=METRICS[4].name,
             source="data-recipes",
-            description=data_recipes_description(METRICS[4]),
+            description=task.description,
             extra={
                 "setting": setting,
                 "logged_model_scale": logged_model_scale,
@@ -510,6 +509,7 @@ def make_frozen_data_recipes_task_spec(
         suite="data_mixture",
         category="data_mixture",
         category_display_name="Data Mixture",
+        description=task.description,
         trial_factory=trial_factory,
         normalization_reference_id=f"llmdm_{bundle.manifest_id}_full_logged",
         evaluator_id=bundle.manifest_id,
