@@ -1,0 +1,13 @@
+# Versions used for the uf7d-v1.7 training and uf7d-v1.8 evaluation runs (Python 3.12).
+# The first six are fixed by the protocol. The rest are the versions installed with them.
+torch==2.6.0
+transformers==4.51.3
+trl==0.17.0
+peft==0.15.2
+accelerate==1.6.0
+datasets==3.5.0
+huggingface-hub==0.36.2
+numpy==2.5.5
+safetensors==0.8.0
+sentencepiece==0.2.3
+tokenizers==0.21.4

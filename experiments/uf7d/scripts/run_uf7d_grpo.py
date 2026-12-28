@@ -62,6 +62,30 @@ RAW_HEADS = {
     "uf_truthfulness": 7,
 }
 
+# The seven reward dimensions, in the order of the x columns.
+DIMENSIONS = {
+    "helpfulness": ("hs_helpfulness", "uf_helpfulness"),
+    "correctness": ("hs_correctness", "uf_truthfulness"),
+    "instruction_following": ("uf_instruction_following",),
+    "honesty": ("uf_honesty",),
+    "coherence": ("hs_coherence",),
+    "complexity": ("hs_complexity",),
+    "verbosity": ("hs_verbosity",),
+}
+
+GRPO_SETTINGS = dict(
+    learning_rate=1e-6, lr_scheduler_type="cosine", warmup_ratio=0.03,
+    per_device_train_batch_size=1, gradient_accumulation_steps=ACCUMULATION,
+    num_generations=GROUP_SIZE, max_prompt_length=1024, max_completion_length=1024,
+    temperature=0.7, top_p=0.8, top_k=20, beta=0.04, epsilon=0.2,
+    max_grad_norm=1.0, num_train_epochs=1, seed=TRAIN_SEED, data_seed=ORDER_SEED,
+    shuffle_dataset=False, bf16=True, use_vllm=False,
+)
+LORA_SETTINGS = dict(r=16, lora_alpha=32, lora_dropout=0.05,
+                     target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
+                     task_type="CAUSAL_LM")
+PACKAGES = ("torch", "transformers", "trl", "peft", "accelerate", "datasets")
+
 
 def seed_all(seed: int) -> None:
     random.seed(seed)
@@ -210,8 +234,6 @@ class Armo7D:
             device_map=rm_device_map,
             max_memory=rm_max_memory,
         ).eval()
-        self.mu: np.ndarray | None = None
-        self.sd: np.ndarray | None = None
 
     @torch.inference_mode()
     def raw(self, prompts: list[str], answers: list[str]) -> np.ndarray:
@@ -235,20 +257,16 @@ class Armo7D:
             del toks, out, values
         return np.concatenate(pieces, axis=0)
 
-    def seven(self, raw: np.ndarray) -> np.ndarray:
+    def seven_pre(self, raw: np.ndarray) -> np.ndarray:
+        """Standardize the raw heads and combine them, before the final standardization."""
         if raw.shape[1] <= max(RAW_HEADS.values()):
             raise RuntimeError(f"expected at least 10 ArmoRM heads, got {raw.shape}")
         z = (raw - self.raw_mu) / self.raw_sd
-        out = np.stack([
-            (z[:, RAW_HEADS["hs_helpfulness"]] + z[:, RAW_HEADS["uf_helpfulness"]]) / 2,
-            (z[:, RAW_HEADS["hs_correctness"]] + z[:, RAW_HEADS["uf_truthfulness"]]) / 2,
-            z[:, RAW_HEADS["uf_instruction_following"]],
-            z[:, RAW_HEADS["uf_honesty"]],
-            z[:, RAW_HEADS["hs_coherence"]],
-            z[:, RAW_HEADS["hs_complexity"]],
-            z[:, RAW_HEADS["hs_verbosity"]],
-        ], axis=1)
-        return (out - self.final_mu) / self.final_sd
+        return np.stack([sum(z[:, RAW_HEADS[h]] for h in heads) / len(heads)
+                         for heads in DIMENSIONS.values()], axis=1)
+
+    def seven(self, raw: np.ndarray) -> np.ndarray:
+        return (self.seven_pre(raw) - self.final_mu) / self.final_sd
 
     def fit(self, prompts: list[dict[str, Any]], out_path: Path) -> None:
         ps, ans = [], []
@@ -263,21 +281,8 @@ class Armo7D:
         tmp = self.seven_pre(raw)
         self.final_mu = tmp.mean(axis=0)
         self.final_sd = tmp.std(axis=0) + 1e-6
-        self.mu, self.sd = self.final_mu, self.final_sd
         np.savez(out_path, raw_mu=self.raw_mu, raw_sd=self.raw_sd,
                  final_mu=self.final_mu, final_sd=self.final_sd)
-
-    def seven_pre(self, raw: np.ndarray) -> np.ndarray:
-        z = (raw - self.raw_mu) / self.raw_sd
-        return np.stack([
-            (z[:, RAW_HEADS["hs_helpfulness"]] + z[:, RAW_HEADS["uf_helpfulness"]]) / 2,
-            (z[:, RAW_HEADS["hs_correctness"]] + z[:, RAW_HEADS["uf_truthfulness"]]) / 2,
-            z[:, RAW_HEADS["uf_instruction_following"]],
-            z[:, RAW_HEADS["uf_honesty"]],
-            z[:, RAW_HEADS["hs_coherence"]],
-            z[:, RAW_HEADS["hs_complexity"]],
-            z[:, RAW_HEADS["hs_verbosity"]],
-        ], axis=1)
 
     def load_norm(self, path: Path) -> None:
         d = np.load(path)
@@ -314,22 +319,14 @@ def run_x(record: dict, prompts: list[dict[str, Any]], plan: list[dict], reward:
         return [float(v) for v in vals]
 
     cfg = GRPOConfig(
-        output_dir=str(out_dir), learning_rate=1e-6, lr_scheduler_type="cosine",
-        warmup_ratio=0.03, per_device_train_batch_size=1, gradient_accumulation_steps=ACCUMULATION,
-        num_generations=GROUP_SIZE, max_prompt_length=1024, max_completion_length=1024,
-        temperature=0.7, top_p=0.8, top_k=20, beta=0.04, epsilon=0.2,
-        max_grad_norm=1.0, num_train_epochs=1, max_steps=record["max_steps"] or -1,
-        logging_steps=1, save_strategy="no", report_to=[], seed=TRAIN_SEED, data_seed=ORDER_SEED,
-        shuffle_dataset=False,
-        bf16=True, use_vllm=False, remove_unused_columns=False,
+        **GRPO_SETTINGS, output_dir=str(out_dir), max_steps=record["max_steps"] or -1,
+        logging_steps=1, save_strategy="no", report_to=[], remove_unused_columns=False,
     )
     seed_all(TRAIN_SEED)
     trainer = FixedGRPOTrainer(
         plan=plan, model=model, reward_funcs=[reward_fn], args=cfg, train_dataset=rows,
         processing_class=tokenizer,
-        peft_config=LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
-                               target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
-                               task_type="CAUSAL_LM"),
+        peft_config=LoraConfig(**LORA_SETTINGS),
     )
     trainer.train()
     expected = record["max_steps"] or len(plan) // PROMPTS_PER_STEP
@@ -346,6 +343,24 @@ def freeze_json(path: Path, value: Any) -> None:
         return
     with path.open("x", encoding="utf-8") as f:
         json.dump(value, f, ensure_ascii=False, indent=2)
+
+
+def training_settings() -> dict:
+    """Everything that shapes training but is not part of the hashed training_config.json."""
+    return dict(
+        protocol=PROTOCOL,
+        revisions={MODEL_ID: MODEL_REVISION, REWARD_ID: REWARD_REVISION, UF_ID: UF_REVISION},
+        grpo=GRPO_SETTINGS, lora=LORA_SETTINGS, enable_thinking=False,
+        max_reward_length=MAX_REWARD_LENGTH,
+        reward_heads={name: {h: RAW_HEADS[h] for h in heads} for name, heads in DIMENSIONS.items()},
+        # Drop local build tags such as +cu124, so that builds of one release agree.
+        packages={name: version(name).split("+")[0] for name in PACKAGES},
+    )
+
+
+def check_hash(name: str, actual: str, expected: str) -> None:
+    if actual != expected:
+        raise ValueError(f"Unexpected {name} hash {actual}. The frozen hash is {expected}")
 
 
 def reuse_v16(source: Path, plan: list[dict]):
@@ -375,6 +390,8 @@ def prepare_schedule(root: Path, limit: int | None, reuse: bool, v16: Path | Non
         prompts = (json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists()
                    else select_prompts(n // len(SOURCES)))
     validate_prompts(prompts, n)
+    if n == TRAIN_COUNT:  # Smoke runs with fewer prompts have no frozen hash.
+        check_hash("training prompt", digest(prompts), PROMPT_HASH)
     meta = dict(protocol=PROTOCOL, seed=TRAIN_SEED, order_seed=ORDER_SEED,
                 sampling="transformers_native", prompts_per_step=PROMPTS_PER_STEP,
                 prompt_selection_seed=PROMPT_SELECTION_SEED,
@@ -445,12 +462,19 @@ def main() -> None:
     else:
         reward = None
     meta["normalization_hash"] = hashlib.sha256(norm_path.read_bytes()).hexdigest()
+    if n == TRAIN_COUNT:
+        check_hash("ArmoRM normalization", meta["normalization_hash"], NORMALIZATION_HASH)
     meta["max_steps"] = args.max_steps
+    settings = training_settings()
     if args.assets_dir:
         source = json.loads((assets / "training_config.json").read_text(encoding="utf-8"))
         if source != meta:
             raise ValueError("Shared training configuration or calibration differs from the original shard")
+        shared = assets / "training_settings.json"  # Absent from assets built before this file existed.
+        if shared.exists() and json.loads(shared.read_text(encoding="utf-8")) != settings:
+            raise ValueError(f"Training settings differ from {shared}")
     freeze_json(args.output_dir / "training_config.json", meta)
+    freeze_json(args.output_dir / "training_settings.json", settings)
     print("UF7D_CONFIG", json.dumps(meta, sort_keys=True), flush=True)
     if args.dry_run:
         return
