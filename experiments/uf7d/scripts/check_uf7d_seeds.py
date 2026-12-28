@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import torch
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast, Qwen3Config
@@ -15,6 +16,11 @@ import run_uf7d_grpo as grpo
 
 
 class SeedTests(unittest.TestCase):
+    @staticmethod
+    def expected_hash(pool):
+        with patch.object(grpo, "eligible_rows", return_value=[dict(row) for row in pool]):
+            return grpo.digest(grpo.select_prompts(grpo.SOURCE_QUOTA))
+
     def test_full_plan(self):
         plan = grpo.schedule(grpo.TRAIN_COUNT)
         self.assertEqual(len(plan) // grpo.PROMPTS_PER_STEP, 100)
@@ -61,6 +67,35 @@ class SeedTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grpo.prepare_schedule(root, 20, False)
 
+    def test_normalization(self):
+        raw = np.random.default_rng(0).normal(size=(80, 10)).astype(np.float32) * np.arange(1, 11) + 3
+        prompts = [dict(prompt=str(i), completions=["a"] * 4) for i in range(20)]
+        rm = grpo.Armo7D.__new__(grpo.Armo7D)
+        rm.raw = lambda ps, answers: raw
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "norm.npz"
+            rm.fit(prompts, path)
+            loaded = grpo.Armo7D.__new__(grpo.Armo7D)
+            loaded.load_norm(path)
+        out = loaded.seven(raw)
+        np.testing.assert_allclose(out.mean(axis=0), 0, atol=1e-5)
+        np.testing.assert_allclose(out.std(axis=0), 1, atol=1e-4)
+        z = (raw - raw.mean(axis=0)) / raw.std(axis=0)
+        expected = np.stack([z[:, 0] + z[:, 9], z[:, 1] + z[:, 7], z[:, 6], z[:, 8],
+                             z[:, 2], z[:, 3], z[:, 4]], axis=1)
+        np.testing.assert_allclose(out, (expected - expected.mean(axis=0)) / expected.std(axis=0), atol=1e-4)
+        with self.assertRaises(RuntimeError):
+            loaded.seven(raw[:, :9])
+
+    def test_full_run_requires_frozen_prompts(self):
+        pool = [dict(source=s, prompt=f"{s} {i}", completions=["a"] * 4)
+                for s in grpo.SOURCES for i in range(130)]
+        with tempfile.TemporaryDirectory() as folder, patch.object(grpo, "eligible_rows", return_value=pool):
+            root = Path(folder) / "new"
+            with self.assertRaisesRegex(ValueError, "training prompt hash"):
+                grpo.prepare_schedule(root, None, False)
+            self.assertFalse(root.exists())
+
     def test_512_sharded_run_records(self):
         pool = [dict(source=s, prompt=f"{s} {i}", completions=["a"] * 4)
                 for s in grpo.SOURCES for i in range(510)]
@@ -78,6 +113,8 @@ class SeedTests(unittest.TestCase):
 
         with (tempfile.TemporaryDirectory() as folder,
               patch.object(grpo, "eligible_rows", return_value=pool) as selection,
+              patch.object(grpo, "PROMPT_HASH", self.expected_hash(pool)),
+              patch.object(grpo, "NORMALIZATION_HASH", grpo.hashlib.sha256(b"shared stats").hexdigest()),
               patch.object(grpo, "Armo7D") as rm,
               patch.object(grpo, "run_x", side_effect=capture),
               patch.object(grpo.gc, "collect"),
@@ -101,6 +138,16 @@ class SeedTests(unittest.TestCase):
             shared = json.loads((assets / "training_config.json").read_text())
             for i, record in enumerate(records):
                 self.assertEqual(record, {**shared, "x_id": i, "x": record["x"]})
+            settings = json.loads((Path(folder) / "rest" / "training_settings.json").read_text())
+            self.assertEqual(settings, json.loads((assets / "training_settings.json").read_text()))
+            self.assertEqual(settings["grpo"]["learning_rate"], 1e-6)
+            self.assertEqual(settings["packages"]["trl"], "0.17.0")
+            with patch.dict(grpo.GRPO_SETTINGS, learning_rate=2e-6):
+                with self.assertRaisesRegex(ValueError, "Training settings differ"):
+                    launch(Path(folder) / "changed", 1, 2, "--assets-dir", str(assets))
+            # Assets built before training_settings.json existed still work.
+            (assets / "training_settings.json").unlink()
+            launch(Path(folder) / "old_assets", 1, 2, "--assets-dir", str(assets))
             (assets / "reward_normalization.npz").write_bytes(b"other stats")
             with self.assertRaises(ValueError):
                 launch(Path(folder) / "bad", 1, 2, "--assets-dir", str(assets))

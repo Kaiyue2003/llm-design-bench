@@ -20,8 +20,8 @@ REVISION = "cba2f842f3f1af2f1b2f0d35e794d789976390c5"
 SEED = 6201
 QUOTA = 50
 MAX_NEW_TOKENS = 1024
-WEIGHTS = ("helpfulness", "correctness", "instruction_following", "honesty",
-           "coherence", "complexity", "verbosity")
+HELDOUT_HASH = "ef20a5b5b0aedbc1d3b69753df227d58e77db934cbc114d7b2113a6b36d790b7"
+WEIGHTS = tuple(train.DIMENSIONS)
 
 
 def read(path):
@@ -89,6 +89,8 @@ def prepare(assets, output):
             or config["calibration_count"] != train.TRAIN_COUNT
             or config["prompt_selection_seed"] != train.PROMPT_SELECTION_SEED):
         raise ValueError("Expected matching full training and calibration manifests for Qwen3-0.6B")
+    train.check_hash("training prompt", config["prompt_hash"], train.PROMPT_HASH)
+    train.check_hash("ArmoRM normalization", config["normalization_hash"], train.NORMALIZATION_HASH)
     output.mkdir(parents=True, exist_ok=True)
     path = output / "heldout_200.json"
     if path.exists():
@@ -97,7 +99,8 @@ def prepare(assets, output):
             raise ValueError("Unverified held-out manifest. Prepare a fresh evaluation directory.")
     else:
         prompts = select_holdout(training, train.eligible_rows())
-        train.freeze_json(path, prompts)
+    train.check_hash("held-out prompt", train.digest(prompts), HELDOUT_HASH)
+    train.freeze_json(path, prompts)
     if Counter(p["source"] for p in prompts) != dict.fromkeys(train.SOURCES, QUOTA):
         raise ValueError("Invalid held-out source counts")
     metadata = dict(protocol=PROTOCOL, training_hash=train.digest(config),

@@ -3,9 +3,9 @@
 Run these commands from the experiments/uf7d directory. See the [benchmark specification](ultrafeedback_7d_grpo_skywork_bbo_spec.md) for the shared seed schedule.
 
 The uf7d-v1.7 policy is `Qwen/Qwen3-0.6B` with `enable_thinking=False`.
-Use one GPU per process, PyTorch 2.6.0, Transformers 4.51.3,
-TRL 0.17.0, PEFT 0.15.2, Accelerate 1.6.0 and datasets 3.5.0. Start with
-a fresh directory. Keep adapters and results from earlier policy versions separate.
+Use one GPU per process and the pinned versions in [requirements.txt](requirements.txt)
+(`pip install -r requirements.txt`). Start with a fresh directory. Keep adapters
+and results from earlier policy versions separate.
 
 Use the original 500 training prompts, their exact order and the saved ArmoRM
 statistics from the first v1.6 run. Keep x.npy in this directory. The runner
@@ -21,6 +21,11 @@ python scripts/run_uf7d_grpo.py \
 
 Each range is half-open. An isolated job can also use --reuse-v16 directly
 with its own output directory. All shards must share the same training_config.json.
+Runs with all 500 prompts stop unless the prompts and the ArmoRM normalization match
+the frozen hashes. Each output directory also gets training_settings.json with the
+GRPO and LoRA settings, pinned revisions, reward heads and package versions, which
+the hashed training_config.json does not contain. A shard stops if it differs from
+the one in the assets directory.
 The first batch has eight A100 jobs, each covering seven consecutive IDs starting
 at 8, 15, 22, 29, 36, 43, 50 or 57. IDs 0–7 remain v1.6 pilots and cannot be
 combined with this training protocol in one frozen table.

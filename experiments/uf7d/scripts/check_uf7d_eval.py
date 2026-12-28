@@ -12,6 +12,10 @@ import evaluate_uf7d as ev
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_weight_names_follow_x_columns(self):
+        header = (Path(ev.train.__file__).parent.parent / "offline_bbo" / "x.csv").read_text().splitlines()[0]
+        self.assertEqual(header.split(","), ["x_id", *ev.WEIGHTS])
+
     def test_balanced_and_disjoint(self):
         training = [{"prompt": "Ａ\tquestion"}]
         pool = []
@@ -39,11 +43,20 @@ class EvaluationTests(unittest.TestCase):
                           schedule_hash=ev.train.digest(ev.train.schedule(500)),
                           max_steps=100, prompt_hash=ev.train.digest(prompts),
                           prompt_selection_seed=50042, calibration_count=500,
-                          calibration_hash=ev.train.digest(prompts))
+                          calibration_hash=ev.train.digest(prompts), normalization_hash="norm")
             ev.train.freeze_json(assets / "training_config.json", config)
             ev.train.freeze_json(assets / "prompt_manifest.json", prompts)
             pool = prompts + [dict(source=s, prompt=ev.train.digest([s, j]))
                                   for s in ev.train.SOURCES for j in range(50)]
+            with patch.object(ev.train, "eligible_rows", return_value=pool):
+                with self.assertRaisesRegex(ValueError, "training prompt hash"):
+                    ev.prepare(assets, output)
+            for target, name, value in ((ev.train, "PROMPT_HASH", ev.train.digest(prompts)),
+                                        (ev.train, "NORMALIZATION_HASH", "norm"),
+                                        (ev, "HELDOUT_HASH", ev.train.digest(ev.select_holdout(prompts, pool)))):
+                patcher = patch.object(target, name, value)
+                patcher.start()
+                self.addCleanup(patcher.stop)
             with patch.object(ev.train, "eligible_rows", return_value=pool) as rows:
                 first = ev.prepare(assets, output)
                 self.assertTrue(all(len(p["prompt"]) == 64 for p in first[1]))
